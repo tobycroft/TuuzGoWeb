@@ -1,8 +1,8 @@
 package database
 
 import (
-	"fmt"
 	"log"
+	"net/url"
 	"time"
 
 	"github.com/Unknwon/goconfig"
@@ -23,59 +23,72 @@ func NewOrm() *mongo.Database {
 }
 
 func _ready_mongo() {
-	cfg, err := goconfig.LoadConfigFile("conf.ini")
-	if err != nil {
-		goconfig.SaveConfigFile(&goconfig.ConfigFile{}, "conf.ini")
-		_ready_mongo()
-	} else {
+	for attempt := 0; attempt < 3; attempt++ {
+		cfg, err := goconfig.LoadConfigFile(confFile)
+		if err != nil {
+			cfg = &goconfig.ConfigFile{}
+		}
+
 		value, err := cfg.GetSection("mongo")
 		if err != nil {
 			cfg.SetValue("mongo", "need", "false")
 			cfg.SetValue("mongo", "retry", "false")
 			cfg.SetValue("mongo", "dbauth", "")
+			cfg.SetValue("mongo", "dbname", "")
 			cfg.SetValue("mongo", "dbuser", "")
 			cfg.SetValue("mongo", "dbpass", "")
 			cfg.SetValue("mongo", "dbhost", "")
 			cfg.SetValue("mongo", "dbport", "")
-			goconfig.SaveConfigFile(cfg, "conf.ini")
-			fmt.Println("mongo_ready")
-			_ready_mongo()
+			if err := saveConf(cfg); err != nil {
+				log.Fatalf("无法写入 %s: %v", confFile, err)
+			}
+			continue
 		}
+
 		mongo_need = value["need"]
 		mongo_retry = value["retry"]
-
 		mongo_auth = value["dbauth"]
 		mongo_dbname = value["dbname"]
 		mongo_dbuser = value["dbuser"]
 		mongo_dbpass = value["dbpass"]
 		mongo_dbhost = value["dbhost"]
 		mongo_dbport = value["dbport"]
+		return
 	}
+	log.Fatalf("%s 的 [mongo] 段无法初始化", confFile)
 }
 
 func _conn_mongo() {
-	if mongo_need == "true" {
-		var err error
-		MongoDB, err = mongo.Connect(Mongoconfig())
-		if err != nil {
-			if mongo_retry == "true" {
-				Log.Dbrr(err, "mongo not connect")
-				time.Sleep(1)
-				_conn()
-			} else {
-				log.Panic(err)
-			}
-		}
+	if mongo_need != "true" {
+		return
 	}
 
+	for {
+		var err error
+		MongoDB, err = mongo.Connect(Mongoconfig())
+		if err == nil {
+			return
+		}
+		if mongo_retry != "true" {
+			log.Panic(err)
+		}
+		// 旧实现在这里调的是 MySQL 的 _conn()，重试完全走错了分支
+		Log.Dbrr(err, "mongo not connect")
+		time.Sleep(5 * time.Second)
+	}
 }
 
 func Mongoconfig() *options.ClientOptions {
 	var conf options.ClientOptions
-	conf.ApplyURI("mongodb://" +
-		mongo_dbuser + ":" +
-		mongo_dbpass +
-		"@" + mongo_dbhost + ":" + mongo_dbport + "/?authSource=" + mongo_auth)
+
+	uri := "mongodb://"
+	if mongo_dbuser != "" {
+		// 口令里的 @ : / 会破坏连接串，必须做百分号编码
+		uri += url.UserPassword(mongo_dbuser, mongo_dbpass).String() + "@"
+	}
+	uri += mongo_dbhost + ":" + mongo_dbport + "/?authSource=" + url.QueryEscape(mongo_auth)
+
+	conf.ApplyURI(uri)
 	return &conf
 }
 

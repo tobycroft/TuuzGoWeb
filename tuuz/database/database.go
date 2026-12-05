@@ -1,19 +1,22 @@
 package database
 
 import (
-	"fmt"
-	"github.com/Unknwon/goconfig"
-	_ "github.com/go-sql-driver/mysql"
-	"github.com/tobycroft/gorose-pro"
 	"log"
+	"net"
+	"os"
+	"time"
+
+	"github.com/Unknwon/goconfig"
+	"github.com/go-sql-driver/mysql"
+	"github.com/tobycroft/gorose-pro"
 	"main.go/config/app_conf"
 	"main.go/config/db_conf"
 	"main.go/tuuz/Log"
-	"net/url"
-	"time"
 )
 
 var Database *gorose.Engin
+
+const confFile = "conf.ini"
 
 func init() {
 	_ready()
@@ -21,11 +24,12 @@ func init() {
 }
 
 func _ready() {
-	cfg, err := goconfig.LoadConfigFile("conf.ini")
-	if err != nil {
-		goconfig.SaveConfigFile(&goconfig.ConfigFile{}, "conf.ini")
-		_ready()
-	} else {
+	for attempt := 0; attempt < 3; attempt++ {
+		cfg, err := goconfig.LoadConfigFile(confFile)
+		if err != nil {
+			cfg = &goconfig.ConfigFile{}
+		}
+
 		value, err := cfg.GetSection("database")
 		if err != nil {
 			cfg.SetValue("database", "need", "true")
@@ -35,36 +39,54 @@ func _ready() {
 			cfg.SetValue("database", "dbpass", "")
 			cfg.SetValue("database", "dbhost", "")
 			cfg.SetValue("database", "dbport", "")
-			goconfig.SaveConfigFile(cfg, "conf.ini")
-			fmt.Println("database_ready")
-			_ready()
+			cfg.SetValue("database", "tls", db_conf.DbTLS)
+			if err := saveConf(cfg); err != nil {
+				log.Fatalf("无法写入 %s: %v", confFile, err)
+			}
+			continue
 		}
+
 		need = value["need"]
 		retry = value["retry"]
-
 		dbname = value["dbname"]
 		dbuser = value["dbuser"]
 		dbpass = value["dbpass"]
 		dbhost = value["dbhost"]
 		dbport = value["dbport"]
+		if v := value["tls"]; v != "" {
+			db_conf.DbTLS = v
+		}
+		return
 	}
+	log.Fatalf("%s 的 [database] 段无法初始化", confFile)
 }
 
+func saveConf(cfg *goconfig.ConfigFile) error {
+	if err := goconfig.SaveConfigFile(cfg, confFile); err != nil {
+		return err
+	}
+	return os.Chmod(confFile, 0600)
+}
+
+// _conn 建连。旧实现在失败时递归调用自己，且 time.Sleep(1) 少了 time.Second
+// 实际只睡 1 纳秒，数据库不可用时会变成 CPU 100% 的疯狂重试直到栈溢出。
 func _conn() {
-	if need != "false" {
-		var err error
-		Database, err = gorose.Open(DbConfig())
-		if err != nil {
-			if retry == "true" {
-				Log.Dbrr(err, "database not connect")
-				time.Sleep(1)
-				_conn()
-			} else {
-				log.Panic(err)
-			}
-		}
+	if need == "false" {
+		return
 	}
 
+	for {
+		var err error
+		Database, err = gorose.Open(DbConfig())
+		if err == nil {
+			return
+		}
+		if retry != "true" {
+			log.Panic(err)
+		}
+		Log.Dbrr(err, "database not connect")
+		time.Sleep(5 * time.Second)
+	}
 }
 
 func DbConfig() *gorose.Config {
@@ -78,16 +100,27 @@ func DbConfig() *gorose.Config {
 }
 
 func dsn_local() string {
-	if need == "true" || need == "" {
-		if dbhost == "" || dbport == "" {
-			return db_conf.Dsn()
-		}
+	if dbhost == "" || dbport == "" || dbname == "" {
+		log.Panic("conf.ini 的 [database] 段缺少 dbhost / dbport / dbname")
 	}
-	conntype := "tcp"
-	charset := "utf8mb4"
-	//使用时区时间并处理成(time.Time)，如非必要，建议不要关闭
-	parseTime := "true"
-	return dbuser + ":" + dbpass + "@" + conntype + "(" + dbhost + ":" + dbport + ")/" + dbname + "?charset=" + charset + "&parseTime=" + parseTime + "&loc=" + url.QueryEscape(app_conf.TimeZoneLocation)
+
+	// 用驱动的 Config.FormatDSN 生成连接串。手拼后对 user/pass 做 QueryEscape 是错的：
+	// go-sql-driver 只解码 dbname 和参数，不会解码用户名密码，会把 %40 当成字面量。
+	cfg := mysql.NewConfig()
+	cfg.User = dbuser
+	cfg.Passwd = dbpass
+	cfg.Net = "tcp"
+	cfg.Addr = net.JoinHostPort(dbhost, dbport)
+	cfg.DBName = dbname
+	cfg.ParseTime = true
+	cfg.Params = map[string]string{"charset": "utf8mb4"}
+	cfg.TLSConfig = db_conf.DbTLS
+	if loc, err := time.LoadLocation(app_conf.TimeZoneLocation); err == nil {
+		cfg.Loc = loc
+	} else {
+		cfg.Loc = app_conf.TimeZone
+	}
+	return cfg.FormatDSN()
 }
 
 var need string

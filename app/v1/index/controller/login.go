@@ -1,10 +1,8 @@
 package controller
 
 import (
-	"fmt"
 	"image/png"
 
-	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"main.go/tuuz/Base64"
 	"main.go/tuuz/Captcha"
@@ -13,11 +11,9 @@ import (
 )
 
 func LoginController(route *gin.RouterGroup) {
-	route.Use(cors.Default())
-
-	route.Any("get_captcha", get_captcha)
-	route.Any("get_captcha_64", get_captcha_64)
-	route.Any("verify_captcha", verify_captcha)
+	route.POST("get_captcha", get_captcha)
+	route.POST("get_captcha_64", get_captcha_64)
+	route.POST("verify_captcha", verify_captcha)
 }
 
 func get_captcha(c *gin.Context) {
@@ -27,19 +23,17 @@ func get_captcha(c *gin.Context) {
 		c.Abort()
 		return
 	}
-	img, string := Captcha.ManualCreate(4, ident)
-	fmt.Println(string)
+	img, _ := Captcha.ManualCreate(4, ident)
 	png.Encode(c.Writer, img)
 }
 
 func get_captcha_64(c *gin.Context) {
 	img, ident := Captcha.AutoCreate()
-	fmt.Println(ident)
 	b64 := Base64.EncodePng(img)
 	ret := make(map[string]string)
 	ret["ident"] = ident
 	ret["b64"] = b64
-	RET.Fail(c, 400, ret, nil)
+	RET.Success(c, 0, ret, nil)
 }
 
 func verify_captcha(c *gin.Context) {

@@ -18,14 +18,12 @@ const (
 	PEM_END   = "\n-----END RSA PRIVATE KEY-----"
 )
 
-// RsaSign sign = RsaSign(signContent, privateKey, crypto.SHA256)
-func RsaSign(signContent string, key string, hash crypto.Hash) string {
-	// Convert private key from PEM format to RSA private key
-	privateKeyBytes := []byte(FormatPrivateKey(key)) // Replace with your actual private key
-	block, _ := pem.Decode(privateKeyBytes)
-	privateKey, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+// RsaSign 用私钥签名，返回 base64 编码的签名。
+// 旧实现把错误吞掉或直接 panic，现在统一返回 error。
+func RsaSign(signContent string, key string, hash crypto.Hash) (string, error) {
+	privateKey, err := ParsePrivateKey(key)
 	if err != nil {
-		return ""
+		return "", err
 	}
 
 	hashes := sha256.Sum256([]byte(signContent))
@@ -35,35 +33,38 @@ func RsaSign(signContent string, key string, hash crypto.Hash) string {
 
 	signature, err := rsa.SignPKCS1v15(rand.Reader, privateKey, hash, hashes[:])
 	if err != nil {
-		panic(err)
+		return "", err
 	}
-
-	signatureBase64 := base64.StdEncoding.EncodeToString(signature)
-
-	return signatureBase64
+	return base64.StdEncoding.EncodeToString(signature), nil
 }
 
+// ParsePrivateKey 同时支持 PKCS1 和 PKCS8 两种私钥编码。
 func ParsePrivateKey(privateKey string) (*rsa.PrivateKey, error) {
-	privateKey = FormatPrivateKey(privateKey)
-	// 2、解码私钥字节，生成加密对象
-	block, _ := pem.Decode([]byte(privateKey))
+	block, _ := pem.Decode([]byte(FormatPrivateKey(privateKey)))
 	if block == nil {
-		return nil, errors.New("私钥信息错误！")
+		return nil, errors.New("私钥信息错误")
 	}
-	// 3、解析DER编码的私钥，生成私钥对象
-	priKey, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+
+	if priv, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+		return priv, nil
+	}
+
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
 		return nil, err
 	}
-	return priKey, nil
+	priv, ok := key.(*rsa.PrivateKey)
+	if !ok {
+		return nil, errors.New("不是 RSA 私钥")
+	}
+	return priv, nil
 }
 
+// FormatPrivateKey 只在调用方给的是裸 base64 时才补 PKCS1 头尾，
+// 已经带 PEM 头的（包括 PKCS8）原样返回。
 func FormatPrivateKey(privateKey string) string {
-	if !strings.HasPrefix(privateKey, PEM_BEGIN) {
-		privateKey = PEM_BEGIN + privateKey
+	if strings.Contains(privateKey, "-----BEGIN") {
+		return privateKey
 	}
-	if !strings.HasSuffix(privateKey, PEM_END) {
-		privateKey = privateKey + PEM_END
-	}
-	return privateKey
+	return PEM_BEGIN + privateKey + PEM_END
 }

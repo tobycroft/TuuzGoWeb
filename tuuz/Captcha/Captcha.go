@@ -1,25 +1,25 @@
 package Captcha
 
 import (
-	"github.com/afocus/captcha"
-	"github.com/tobycroft/Calc"
+	"crypto/subtle"
 	"image"
 	"image/color"
 	"log"
-	"main.go/tuuz/Redis"
 	"time"
+
+	"github.com/afocus/captcha"
+	"main.go/tuuz/Calc"
+	"main.go/tuuz/Redis"
 )
 
-var cap *captcha.Captcha
-
 func Create(num int) (image.Image, string) {
-	cap := captcha.New()
-	cap.SetFont("comic.ttf")
-	cap.SetSize(128, 64)
-	cap.SetDisturbance(captcha.MEDIUM)
-	cap.SetFrontColor(color.RGBA{255, 255, 255, 255})
-	cap.SetBkgColor(color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{0, 153, 0, 255})
-	return cap.Create(num, captcha.NUM)
+	c := captcha.New()
+	c.SetFont("comic.ttf")
+	c.SetSize(128, 64)
+	c.SetDisturbance(captcha.MEDIUM)
+	c.SetFrontColor(color.RGBA{255, 255, 255, 255})
+	c.SetBkgColor(color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{0, 153, 0, 255})
+	return c.Create(num, captcha.NUM)
 }
 
 /*
@@ -36,24 +36,27 @@ func AutoCreate() (image.Image, string) {
 
 func ManualCreate(lon int, ident string) (image.Image, error) {
 	img, str := Create(lon)
-	err := Redis.String_set("__captcha__"+Calc.Md5(ident), str, 600*time.Second)
-	if err != nil {
-		log.Print(err)
-	}
+	err := Redis.String_set(captchaKey(ident), str, 600*time.Second)
 	return img, err
 }
 
+// AutoVerify 校验通过后立即作废验证码。旧实现只读不删，
+// 同一个验证码在 600 秒 TTL 内可以被无限次重放。
 func AutoVerify(ident string, cap_string string) bool {
-	ret, err := Redis.String_get("__captcha__" + Calc.Md5(ident))
+	key := captchaKey(ident)
+	ret, err := Redis.String_get(key)
 	if err != nil {
 		return false
-	} else {
-		str := ret
-		//fmt.Println(str)
-		if str == cap_string {
-			return true
-		} else {
-			return false
-		}
 	}
+	if subtle.ConstantTimeCompare([]byte(ret), []byte(cap_string)) != 1 {
+		return false
+	}
+	if err := Redis.Del(key); err != nil {
+		log.Print(err)
+	}
+	return true
+}
+
+func captchaKey(ident string) string {
+	return "__captcha__" + Calc.Md5(ident)
 }

@@ -230,7 +230,7 @@ func MPostDate(key string, c *gin.Context) (time.Time, bool) {
 	} else {
 		p, err := time.Parse("2006-01-02", in)
 		if err != nil {
-			c.JSON(RET.Ret_fail(407, err.Error(), key+" should only be a Date"))
+			c.JSON(RET.Ret_fail(407, nil, key+" should only be a Date"))
 			c.Abort()
 			return time.Time{}, false
 		} else {
@@ -256,7 +256,7 @@ func MPostDateTime(key string, c *gin.Context) (time.Time, bool) {
 		if err == nil {
 			return p, true
 		}
-		c.JSON(RET.Ret_fail(407, err.Error(), key+" should only be a DateTime or RFC3339"))
+		c.JSON(RET.Ret_fail(407, nil, key+" should only be a DateTime or RFC3339"))
 		c.Abort()
 		return time.Time{}, false
 	}
@@ -269,7 +269,7 @@ func MPostLength(key string, min, max int, c *gin.Context, xss bool) (string, bo
 	} else {
 		err := Vali.Length(in, min, max)
 		if err != nil {
-			c.JSON(RET.Ret_fail(407, key+" "+err.Error(), key+" "+err.Error()))
+			c.JSON(RET.Ret_fail(407, nil, key+" length invalid"))
 			c.Abort()
 			return "", false
 		}

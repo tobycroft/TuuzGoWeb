@@ -1,6 +1,6 @@
 package Array
 
-import "github.com/tobycroft/Calc"
+import "main.go/tuuz/Calc"
 
 func MapAny2MapString[T int | string | int64 | float64, V string | int64 | float64 | int | any](maps map[T]V) map[T]string {
 	strs := make(map[T]string)

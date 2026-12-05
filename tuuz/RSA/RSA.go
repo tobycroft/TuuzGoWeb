@@ -3,6 +3,7 @@ package RSA
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -13,47 +14,47 @@ func EncB64(publicKey string, origData []byte) (string, error) {
 	ret, err := Encrypt(publicKey, origData)
 	if err != nil {
 		return "", err
-	} else {
-		return Base64.Encode(ret), nil
 	}
+	return Base64.Encode(ret), nil
 }
 
+// Encrypt 用 OAEP 加密。旧实现用 PKCS1v15，且对公钥做了无检查的类型断言，类型不符时直接 panic。
 func Encrypt(publicKey string, origData []byte) ([]byte, error) {
-	//解密pem格式的公钥
-	block, _ := pem.Decode([]byte(publicKey))
-	if block == nil {
-		return nil, errors.New("public key error")
-	}
-	// 解析公钥
-	pubInterface, err := x509.ParsePKIXPublicKey(block.Bytes)
+	pub, err := ParsePublicKey(publicKey)
 	if err != nil {
 		return nil, err
 	}
-	// 类型断言
-	pub := pubInterface.(*rsa.PublicKey)
-	//加密
-	return rsa.EncryptPKCS1v15(rand.Reader, pub, origData)
+	return rsa.EncryptOAEP(sha256.New(), rand.Reader, pub, origData, nil)
 }
 
 func Decrypt(privateKey string, ciphertext []byte) ([]byte, error) {
-	//解密
-	block, _ := pem.Decode([]byte(privateKey))
-	if block == nil {
-		return nil, errors.New("private key error!")
-	}
-	//解析PKCS1格式的私钥
-	priv, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+	priv, err := ParsePrivateKey(privateKey)
 	if err != nil {
 		return nil, err
 	}
-	// 解密
-	return rsa.DecryptPKCS1v15(rand.Reader, priv, ciphertext)
+	return rsa.DecryptOAEP(sha256.New(), rand.Reader, priv, ciphertext, nil)
 }
 
 func DecB64(privateKey string, base64string string) ([]byte, error) {
 	b64, err := Base64.Decode(base64string)
 	if err != nil {
-		return b64, err
+		return nil, err
 	}
 	return Decrypt(privateKey, b64)
+}
+
+func ParsePublicKey(publicKey string) (*rsa.PublicKey, error) {
+	block, _ := pem.Decode([]byte(publicKey))
+	if block == nil {
+		return nil, errors.New("公钥格式错误")
+	}
+	pubInterface, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	pub, ok := pubInterface.(*rsa.PublicKey)
+	if !ok {
+		return nil, errors.New("不是 RSA 公钥")
+	}
+	return pub, nil
 }

@@ -18,7 +18,7 @@ func json(c *gin.Context, retCodePointer *int, retJsonPointer any) {
 	body, err := sonic.MarshalString(&retJsonPointer)
 	if err != nil {
 		c.Writer.WriteHeader(500)
-		c.Writer.WriteString("RetData-Marshal-Error:" + err.Error())
+		c.Writer.WriteString("RetData-Marshal-Error")
 		return
 	}
 	c.Writer.WriteHeader(*retCodePointer)
@@ -30,7 +30,7 @@ func secure_json(c *gin.Context, retCodePointer *int, retJsonPointer any) {
 	body, err := sonic.MarshalString(&retJsonPointer)
 	if err != nil {
 		c.Writer.WriteHeader(500)
-		c.Writer.WriteString("RetData-Marshal-Error:" + err.Error())
+		c.Writer.WriteString("RetData-Marshal-Error")
 		return
 	}
 

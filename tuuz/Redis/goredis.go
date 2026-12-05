@@ -2,14 +2,17 @@ package Redis
 
 import (
 	"context"
-	"fmt"
+	"log"
+	"os"
+	"time"
+
 	"github.com/Unknwon/goconfig"
 	"github.com/redis/go-redis/v9"
-	"github.com/tobycroft/Calc"
-	"log"
 	"main.go/config/app_conf"
-	"time"
+	"main.go/tuuz/Calc"
 )
+
+const confFile = "conf.ini"
 
 var goredis *redis.Client
 
@@ -21,11 +24,12 @@ func init() {
 }
 
 func _ready() {
-	cfg, err := goconfig.LoadConfigFile("conf.ini")
-	if err != nil {
-		goconfig.SaveConfigFile(&goconfig.ConfigFile{}, "conf.ini")
-		_ready()
-	} else {
+	for attempt := 0; attempt < 3; attempt++ {
+		cfg, err := goconfig.LoadConfigFile(confFile)
+		if err != nil {
+			cfg = &goconfig.ConfigFile{}
+		}
+
 		value, err := cfg.GetSection("redis")
 		if err != nil {
 			cfg.SetValue("redis", "address", "")
@@ -33,22 +37,32 @@ func _ready() {
 			cfg.SetValue("redis", "username", app_conf.Redicon_username)
 			cfg.SetValue("redis", "password", app_conf.Redicon_password)
 			cfg.SetValue("redis", "db", "0")
-			fmt.Println(goconfig.SaveConfigFile(cfg, "conf.ini"))
-			fmt.Println("redis_ready")
-			_ready()
-		} else {
-			app_conf.Redicon_address = value["address"]
-			app_conf.Redicon_port = value["port"]
-			app_conf.Redicon_username = value["username"]
-			app_conf.Redicon_password = value["password"]
-			if rdb, err := Calc.Any2Int_2(value["db"]); err == nil {
-				app_conf.Recion_db = rdb
+			if err := saveConf(cfg); err != nil {
+				log.Fatalf("无法写入 %s: %v", confFile, err)
 			}
-			if app_conf.Redicon_address != "" && app_conf.Redicon_port != "" {
-				app_conf.Redicon_on = true
-			}
+			continue
 		}
+
+		app_conf.Redicon_address = value["address"]
+		app_conf.Redicon_port = value["port"]
+		app_conf.Redicon_username = value["username"]
+		app_conf.Redicon_password = value["password"]
+		if rdb, err := Calc.Any2Int_2(value["db"]); err == nil {
+			app_conf.Recion_db = rdb
+		}
+		if app_conf.Redicon_address != "" && app_conf.Redicon_port != "" {
+			app_conf.Redicon_on = true
+		}
+		return
 	}
+	log.Fatalf("%s 的 [redis] 段无法初始化", confFile)
+}
+
+func saveConf(cfg *goconfig.ConfigFile) error {
+	if err := goconfig.SaveConfigFile(cfg, confFile); err != nil {
+		return err
+	}
+	return os.Chmod(confFile, 0600)
 }
 
 func _conn() {
@@ -58,9 +72,9 @@ func _conn() {
 	options := redis.Options{
 		Addr:         app_conf.Redicon_address + ":" + app_conf.Redicon_port,
 		Username:     app_conf.Redicon_username,
-		Password:     app_conf.Redicon_password, // no password set
+		Password:     app_conf.Redicon_password,
 		Network:      app_conf.Redicon_proto,
-		DB:           app_conf.Recion_db, // use default DB
+		DB:           app_conf.Recion_db,
 		MinIdleConns: app_conf.Redicon_MinIdleConn,
 		DialTimeout:  app_conf.Recion_timeout_dial,
 		WriteTimeout: app_conf.Recion_timeout_write,
@@ -73,17 +87,26 @@ func _conn() {
 	goredis = redis.NewClient(&options)
 }
 
+// ready 供各命令函数在调用前判断客户端是否可用。
+// Redis 未启用时 goredis 为 nil，直接调用方法会 nil panic。
+func ready() bool {
+	return goredis != nil
+}
+
+// _keepAlive 只探测并记录连接状态。旧实现在探测失败时 panic，
+// 而这个 goroutine 里的 panic 是 gin.Recovery 捕获不到的，一次 Redis 抖动就会让整站 502。
+// go-redis 自己会重连，这里不需要额外干预。
 func _keepAlive() {
-	if app_conf.Redicon_on {
-		for {
-			time.Sleep(3 * time.Second)
-			ret, err := goredis.Ping(context.Background()).Result()
-			if err != nil {
-				log.Println("redis_out", ret, err)
-				if app_conf.Recicon_panic_on_link_error {
-					panic("redis_out")
-				}
-			}
+	if !app_conf.Redicon_on {
+		return
+	}
+
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+
+	for range ticker.C {
+		if err := goredis.Ping(context.Background()).Err(); err != nil {
+			log.Println("redis_out", err)
 		}
 	}
 }

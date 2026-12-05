@@ -54,12 +54,10 @@ func Success(c *gin.Context, code int, data, echo interface{}) {
 			break
 		}
 	}
-	switch echo.(type) {
-	case error:
-		echo = echo.(error).Error()
-		break
-	default:
-		break
+	// 不把 error 对象原样回显：内部错误可能带 SQL、文件路径、解析细节。
+	// 调用方需要区分原因时用固定 code / echo，不要用 err.Error() 当响应内容。
+	if _, isErr := echo.(error); isErr {
+		echo = "内部错误"
 	}
 	if data == nil {
 		data = []interface{}{}
@@ -88,21 +86,49 @@ func Fail(c *gin.Context, code int, data, echo interface{}) {
 	return
 }
 
+// httpStatus 让监控和网关能按状态码识别异常。业务码仍保留在响应体的 code 字段里。
+func httpStatus(code int) int {
+	switch code {
+	case 0:
+		return 200
+	case -1, 401:
+		return 401
+	case 403:
+		return 403
+	case 404:
+		return 404
+	case 429:
+		return 429
+	case 500:
+		return 500
+	default:
+		if code > 0 {
+			return 400
+		}
+		return 400
+	}
+}
+
+// safeEcho 防止内部 error 被 gin.JSON 直接序列化回客户端。
+func safeEcho(echo interface{}) interface{} {
+	if echo == nil {
+		return nil
+	}
+	if _, ok := echo.(error); ok {
+		return "内部错误"
+	}
+	return echo
+}
+
 func Ret_succ(code int, data, echo interface{}) (int, map[string]interface{}) {
 	ret := make(map[string]interface{})
-	ret_code := -1
-	if code == 0 {
-		ret_code = 200
-	} else {
-		ret_code = 200
-	}
 	if data == nil {
 		data = []interface{}{}
 	}
 	ret["code"] = code
 	ret["data"] = data
-	ret["echo"] = echo
-	return ret_code, ret
+	ret["echo"] = safeEcho(echo)
+	return httpStatus(code), ret
 }
 
 func Ret_fail(code int, data, echo interface{}) (int, map[string]interface{}) {
