@@ -9,13 +9,13 @@ require (
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-redis/redis_rate/v10 v10.0.1
-	github.com/go-sql-driver/mysql v1.10.2
-	github.com/redis/go-redis/v9 v9.23.0
+	github.com/go-sql-driver/mysql v1.11.0
+	github.com/redis/go-redis/v9 v9.24.1
 	github.com/shopspring/decimal v1.6.0
-	github.com/tobycroft/AossGoSdk v1.29.0
+	github.com/tobycroft/AossGoSdk v1.32.1
 	github.com/tobycroft/Calc v1.3.5
 	github.com/tobycroft/TuuzNet v1.13.5
-	github.com/tobycroft/gorose-pro v1.18.1
+	github.com/tobycroft/gorose-pro v1.18.2
 	github.com/yangyin5127/go-xss v1.3.2
 	go.mongodb.org/mongo-driver/v2 v2.10.1
 )
