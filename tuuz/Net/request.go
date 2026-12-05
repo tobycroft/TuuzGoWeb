@@ -21,9 +21,15 @@ var dialer = &net.Dialer{
 	KeepAlive: 0 * time.Second,
 	//DualStack: true,
 }
-var transport = &http.Transport{
-	DialContext:  dialer.DialContext,
-	MaxIdleConns: 100,
+
+// newTransport 为每个请求创建独立的 Transport。
+// 旧实现使用包级单例，getTransport() 会把 TLSClientConfig / DisableKeepAlives 写回它：
+// 一次 AllowInsecure() 会让全进程后续请求都跳过证书校验，且并发写构成 data race。
+func newTransport() *http.Transport {
+	return &http.Transport{
+		DialContext:  dialer.DialContext,
+		MaxIdleConns: 100,
+	}
 }
 
 func (r *Curl) newRequest() *Curl {
@@ -31,7 +37,7 @@ func (r *Curl) newRequest() *Curl {
 	req.SetTimeout(30)
 	req.SetHeaders(map[string]string{})
 	req.SetCookies(map[string]string{})
-	req.Transport(transport)
+	req.Transport(newTransport())
 	r.request = &req
 	return r
 }
@@ -96,23 +102,25 @@ func (r *request) Debug(v bool) *request {
 	return r
 }
 
-// Get transport
+// getTransport 返回本请求专属的 Transport。
+// 即使调用方通过 Transport() 注入了共享实例，也先 clone 再修改，避免污染其他请求。
 func (r *request) getTransport() http.RoundTripper {
 	if r.transport == nil {
 		return http.DefaultTransport
 	}
 
-	r.transport.DisableKeepAlives = r.disableKeepAlives
+	tr := r.transport.Clone()
+	tr.DisableKeepAlives = r.disableKeepAlives
 
 	if r.tlsClientConfig != nil {
-		r.transport.TLSClientConfig = r.tlsClientConfig
+		tr.TLSClientConfig = r.tlsClientConfig.Clone()
 	}
 
 	if r.proxy != nil {
-		r.transport.Proxy = r.proxy
+		tr.Proxy = r.proxy
 	}
 
-	return http.RoundTripper(r.transport)
+	return tr
 }
 
 // Build client

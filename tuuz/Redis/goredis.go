@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Unknwon/goconfig"
@@ -27,7 +28,7 @@ func _ready() {
 	for attempt := 0; attempt < 3; attempt++ {
 		cfg, err := goconfig.LoadConfigFile(confFile)
 		if err != nil {
-			cfg = &goconfig.ConfigFile{}
+			cfg, _ = goconfig.LoadFromReader(strings.NewReader(""))
 		}
 
 		value, err := cfg.GetSection("redis")

@@ -17,8 +17,9 @@ type rateBucket struct {
 }
 
 var (
-	rateMu      sync.Mutex
-	rateBuckets = make(map[string]*rateBucket)
+	rateMu        sync.Mutex
+	rateBuckets   = make(map[string]*rateBucket)
+	lastRateSweep time.Time
 )
 
 // RateLimitController 按客户端 IP 做每分钟限流。
@@ -54,7 +55,10 @@ func localAllow(key string, limit int) bool {
 	rateMu.Lock()
 	defer rateMu.Unlock()
 
-	if len(rateBuckets) > 10000 {
+	// 原实现每次超过 10000 条都全量遍历，高基数 IP 攻击下会变成 O(n) 的 CPU 热点。
+	// 加时间节流，最多每分钟扫一次。
+	if len(rateBuckets) > 10000 && now.Sub(lastRateSweep) > time.Minute {
+		lastRateSweep = now
 		for k, b := range rateBuckets {
 			if now.After(b.resetAt) {
 				delete(rateBuckets, k)

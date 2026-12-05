@@ -1,3 +1,4 @@
-/conf.ini
-/log/
+conf.ini
+log/
 /.idea/
+/.workbuddy/

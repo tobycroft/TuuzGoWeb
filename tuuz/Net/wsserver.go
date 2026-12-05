@@ -5,10 +5,38 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"main.go/config/app_conf"
 )
+
+const (
+	// MaxWebSocketMessageSize 是单条消息上限。gorilla 默认 read limit 为 0（无限制），
+	// 一条超大消息就会被完整读进堆内存，足以打爆进程。
+	MaxWebSocketMessageSize = 1 << 20 // 1 MiB
+	// MaxWebSocketConnections 限制同时在线连接数，避免 fd / goroutine 无限增长。
+	MaxWebSocketConnections = 10000
+
+	wsPongWait   = 60 * time.Second
+	wsPingPeriod = 30 * time.Second
+	wsWriteWait  = 10 * time.Second
+)
+
+var wsConnCount int64
+
+func acquireWSConnection() bool {
+	for {
+		cur := atomic.LoadInt64(&wsConnCount)
+		if cur >= MaxWebSocketConnections {
+			return false
+		}
+		if atomic.CompareAndSwapInt64(&wsConnCount, cur, cur+1) {
+			return true
+		}
+	}
+}
 
 type WsData struct {
 	Conn    *websocket.Conn
@@ -53,6 +81,12 @@ func (ws *WsServer) NewServer(w http.ResponseWriter, r *http.Request, responseHe
 		ws.WsConfig = &WsConfig{PingReplyDelayInMs: 10}
 	}
 
+	if !acquireWSConnection() {
+		http.Error(w, "too many websocket connections", http.StatusServiceUnavailable)
+		return
+	}
+	defer atomic.AddInt64(&wsConnCount, -1)
+
 	upd := websocket.Upgrader{
 		EnableCompression: false,
 		CheckOrigin:       checkOrigin,
@@ -66,7 +100,15 @@ func (ws *WsServer) NewServer(w http.ResponseWriter, r *http.Request, responseHe
 		return
 	}
 
+	// 限制单帧大小，并设置读超时；收到 pong 时续期。没有读超时的连接可以无限期挂着。
+	ws.Conn.SetReadLimit(MaxWebSocketMessageSize)
+	_ = ws.Conn.SetReadDeadline(time.Now().Add(wsPongWait))
+	ws.Conn.SetPongHandler(func(string) error {
+		return ws.Conn.SetReadDeadline(time.Now().Add(wsPongWait))
+	})
+
 	go ws.send_data()
+	go ws.keepAlive()
 	defer ws.shutdown()
 
 	for {
@@ -83,10 +125,29 @@ func (ws *WsServer) NewServer(w http.ResponseWriter, r *http.Request, responseHe
 			ws.deliverRead(typ, message)
 
 		case websocket.PingMessage:
-			ws.Send(websocket.PongMessage, []byte("pong"))
+			// 控制帧直接回，不进发送队列；WriteControl 允许与 WriteMessage 并发调用。
+			_ = ws.Conn.WriteControl(websocket.PongMessage, []byte("pong"), time.Now().Add(wsWriteWait))
 
 		case websocket.PongMessage:
-			ws.Send(websocket.PingMessage, []byte("ping"))
+			// PongHandler 已经续期读超时。旧实现收到 pong 又发 ping，
+			// 客户端回 pong 再触发 ping，形成无限控制帧风暴。
+		}
+	}
+}
+
+// keepAlive 定期发 ping。读超时由 PongHandler 在收到 pong 后续期，
+// 因此不响应 ping 的客户端会在 wsPongWait 后被 gorilla 断开。
+func (ws *WsServer) keepAlive() {
+	ticker := time.NewTicker(wsPingPeriod)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			if err := ws.Conn.WriteControl(websocket.PingMessage, []byte("ping"), time.Now().Add(wsWriteWait)); err != nil {
+				return
+			}
+		case <-ws.closeCh:
+			return
 		}
 	}
 }

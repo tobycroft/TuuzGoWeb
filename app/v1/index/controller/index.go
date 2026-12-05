@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"main.go/common/BaseController"
 	"main.go/tuuz/Input"
 	"main.go/tuuz/RET"
 )
@@ -11,7 +12,8 @@ import (
 func IndexController(route *gin.RouterGroup) {
 	route.GET("", index)
 	route.POST("login", loginss)
-	route.POST("upload", upload)
+	// 上传会把文件写到公开目录，必须鉴权；原实现裸奔，任何人都能写 32MB/次。
+	route.POST("upload", BaseController.LoginedController(), upload)
 	route.POST("json", login_json)
 }
 

@@ -10,4 +10,5 @@ const UploadMaxSize = 32 << 20
 
 // UploadAllowExts 是允许上传的扩展名白名单，必须全部小写。
 // FileSavePath 通常会被静态服务器直接托管，放行可执行或可渲染的类型会导致存储型 XSS 乃至 RCE。
-var UploadAllowExts = []string{".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".pdf", ".txt", ".csv", ".zip"}
+// 已移除 .txt / .csv：静态服务器常按文件内容猜测 MIME，纯文本里嵌 HTML 可导致存储型 XSS。
+var UploadAllowExts = []string{".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".pdf", ".zip"}

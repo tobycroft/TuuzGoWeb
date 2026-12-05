@@ -17,6 +17,16 @@ func CommonController() gin.HandlerFunc {
 			c.AbortWithStatus(http.StatusNoContent)
 			return
 		}
+
+		// gin 默认不限制 x-www-form-urlencoded 的 body 大小。PostAny/PostArray/PostObject
+		// 会把 form 字段里的字符串再 Unmarshal 成 map/slice，超大 body 会造成数倍内存放大。
+		// multipart 上传走单独的 UploadMaxSize，这里放宽到该值以免提前截断。
+		var limit int64 = app_conf.MaxRequestBodySize
+		if strings.HasPrefix(strings.ToLower(c.ContentType()), "multipart/form-data") {
+			limit = app_conf.UploadMaxSize
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+
 		c.Next()
 	}
 }

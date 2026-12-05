@@ -24,7 +24,7 @@ func Complex(str string, need_number bool, need_letter, need_upcase, need_lowerc
 		number := `[0-9]`
 		number_x := regexp.MustCompile(number)
 		if !number_x.MatchString(str) {
-			return errors.New("\"" + str + "\"" + "需要包含字符")
+			return errors.New("需要包含数字")
 		}
 	}
 	if need_letter {
@@ -32,14 +32,14 @@ func Complex(str string, need_number bool, need_letter, need_upcase, need_lowerc
 			up := `[A-Z]`
 			up_x := regexp.MustCompile(up)
 			if !up_x.MatchString(str) {
-				return errors.New("\"" + str + "\"" + "需要包含大写字符")
+				return errors.New("需要包含大写字符")
 			}
 		}
 		if need_lowercase {
 			low := `[a-z]`
 			low_x := regexp.MustCompile(low)
 			if !low_x.MatchString(str) {
-				return errors.New("\"" + str + "\"" + "需要包含小写字符")
+				return errors.New("需要包含小写字符")
 			}
 		}
 	}

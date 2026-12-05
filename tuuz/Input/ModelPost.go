@@ -1,12 +1,12 @@
 package Input
 
 import (
-	"html/template"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tobycroft/gorose-pro"
+	"github.com/yangyin5127/go-xss"
 	"main.go/tuuz/RET"
 	"main.go/tuuz/Vali"
 )
@@ -215,7 +215,9 @@ func MPost(key string, c *gin.Context, goroseProData *gorose.Data) (ok bool, ret
 		break
 
 	default:
-		ret = template.JSEscapeString(in)
+		// 与其他 Input 函数统一使用 HTML 上下文的 XSS 过滤。
+		// JSEscapeString 是 JS 字符串上下文转义，放进 HTML 会失效。
+		ret = xss.FilterXSS(in, xss.NewDefaultXssOption())
 		break
 	}
 	temp_data[key] = ret
@@ -274,9 +276,13 @@ func MPostLength(key string, min, max int, c *gin.Context, xss bool) (string, bo
 			return "", false
 		}
 		if xss {
-			return template.JSEscapeString(in), true
-		} else {
-			return in, true
+			return xssFilter(in), true
 		}
+		return in, true
 	}
+}
+
+// xssFilter 单独抽出来，避免 MPostLength 的 xss bool 参数遮蔽 xss 包名。
+func xssFilter(in string) string {
+	return xss.FilterXSS(in, xss.NewDefaultXssOption())
 }

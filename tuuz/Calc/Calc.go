@@ -35,6 +35,7 @@ func Rand[T int | int64](min, max T) T {
 	}
 	n, err := rand.Int(rand.Reader, big.NewInt(span))
 	if err != nil {
+		// fail closed：系统熵源故障时宁可让本次请求失败，也不能退化成可预测的随机数。
 		panic(err)
 	}
 	return T(lo + n.Int64())
@@ -76,13 +77,15 @@ func Any2Int_2(any interface{}) (int, error) {
 }
 
 func Hex2Dec(val string) int64 {
-	val = strings.TrimLeft(val, "0x")
+	val = strings.TrimPrefix(strings.TrimPrefix(val, "0x"), "0X")
 	if val == "" {
 		return 0
 	}
-	n := new(big.Int)
-	n, _ = n.SetString(val, 16)
-
+	n, ok := new(big.Int).SetString(val, 16)
+	if !ok {
+		// 旧实现忽略 ok 返回，非法输入会让 n 为 nil，随后 n.Int64() panic。
+		return 0
+	}
 	return n.Int64()
 }
 

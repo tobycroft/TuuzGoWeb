@@ -22,6 +22,10 @@ func Create(num int) (image.Image, string) {
 	return c.Create(num, captcha.NUM)
 }
 
+// MaxCaptchaAttempts 是单个验证码在有效期内的最大尝试次数。
+// 4 位数字只有 10000 种组合，不限制尝试次数就能被分布式 IP 爆破。
+const MaxCaptchaAttempts = 5
+
 /*
 Need Redis Support
 */
@@ -49,11 +53,21 @@ func AutoVerify(ident string, cap_string string) bool {
 		return false
 	}
 	if subtle.ConstantTimeCompare([]byte(ret), []byte(cap_string)) != 1 {
+		failKey := key + ":fail"
+		n, err := Redis.String_int64_incr(failKey, 1)
+		if err == nil {
+			_ = Redis.Expire(failKey, 10*time.Minute)
+			if n >= MaxCaptchaAttempts {
+				_ = Redis.Del(key)
+				_ = Redis.Del(failKey)
+			}
+		}
 		return false
 	}
 	if err := Redis.Del(key); err != nil {
 		log.Print(err)
 	}
+	_ = Redis.Del(key + ":fail")
 	return true
 }
 

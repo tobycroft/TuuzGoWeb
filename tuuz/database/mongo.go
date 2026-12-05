@@ -3,6 +3,7 @@ package database
 import (
 	"log"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/Unknwon/goconfig"
@@ -26,7 +27,7 @@ func _ready_mongo() {
 	for attempt := 0; attempt < 3; attempt++ {
 		cfg, err := goconfig.LoadConfigFile(confFile)
 		if err != nil {
-			cfg = &goconfig.ConfigFile{}
+			cfg, _ = goconfig.LoadFromReader(strings.NewReader(""))
 		}
 
 		value, err := cfg.GetSection("mongo")

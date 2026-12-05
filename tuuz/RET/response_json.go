@@ -34,11 +34,13 @@ func secure_json(c *gin.Context, retCodePointer *int, retJsonPointer any) {
 		return
 	}
 
+	// 必须先写状态码再写 body。原实现先 WriteString，net/http 会在首次 Write 时
+	// 隐式发出 200，随后的 WriteHeader 被忽略，安全响应的状态码永远是 200。
+	c.Writer.WriteHeader(*retCodePointer)
 	if strings.HasPrefix(body, "[") && strings.HasSuffix(body, "]") {
 		if _, err = c.Writer.WriteString(app_conf.SecureJsonPrefix); err != nil {
 			return
 		}
 	}
-	c.Writer.WriteHeader(*retCodePointer)
 	c.Writer.WriteString(body)
 }

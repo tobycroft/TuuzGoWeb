@@ -400,6 +400,7 @@ var dangerousContentTypes = map[string]bool{
 	"application/javascript":  true,
 	"application/x-httpd-php": true,
 	"application/x-sh":        true,
+	"text/plain":              true,
 }
 
 // Upload 与 SUpload 共用同一套校验逻辑，避免静默版本成为绕过白名单的后门。
@@ -525,7 +526,8 @@ func pathmake(path string) error {
 		return nil
 	}
 	if os.IsNotExist(err) {
-		return os.MkdirAll(path, os.ModePerm)
+		// 原实现用 os.ModePerm(0777)，同机其他用户可读写上传目录。
+		return os.MkdirAll(path, 0750)
 	}
 	return err
 }

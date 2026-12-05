@@ -36,7 +36,8 @@ func _ready() {
 	for attempt := 0; attempt < 3; attempt++ {
 		cfg, err := goconfig.LoadConfigFile(confFile)
 		if err != nil {
-			cfg = &goconfig.ConfigFile{}
+			// 不能用 &goconfig.ConfigFile{}：其内部 data map 为 nil，SetValue 会 panic。
+			cfg, _ = goconfig.LoadFromReader(strings.NewReader(""))
 		}
 
 		value, err := cfg.GetSection("app")
