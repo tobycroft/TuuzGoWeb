@@ -1,62 +1,101 @@
 package Captcha
 
 import (
-	"crypto/subtle"
+	"bytes"
 	"image"
-	"image/color"
+	"image/png"
 	"log"
 	"time"
 
-	"github.com/afocus/captcha"
+	captcha "github.com/tobycroft/TuuzCaptcha"
 	"main.go/tuuz/Calc"
 	"main.go/tuuz/Redis"
 )
 
-func Create(num int) (image.Image, string) {
-	c := captcha.New()
-	c.SetFont("comic.ttf")
-	c.SetSize(128, 64)
-	c.SetDisturbance(captcha.MEDIUM)
-	c.SetFrontColor(color.RGBA{255, 255, 255, 255})
-	c.SetBkgColor(color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{0, 153, 0, 255})
-	return c.Create(num, captcha.NUM)
-}
-
 // MaxCaptchaAttempts 是单个验证码在有效期内的最大尝试次数。
 // 4 位数字只有 10000 种组合，不限制尝试次数就能被分布式 IP 爆破。
 const MaxCaptchaAttempts = 5
+
+const captchaTTL = 600 * time.Second
+
+// newCaptcha 保持与旧实现一致的 4 位纯数字验证码和 128x64 图片尺寸。
+// 字体由 TuuzCaptcha 通过 go:embed 内嵌，不再依赖外部 comic.ttf。
+func newCaptcha(length int) *captcha.Captcha {
+	c := captcha.New()
+	c.Length = length
+	c.CodeSet = "0123456789"
+	c.ImageW = 128
+	c.ImageH = 64
+	return c
+}
+
+// generate 生成验证码，返回图片、明文和用于校验的 bcrypt hash。
+func generate(length int) (image.Image, string, string, error) {
+	c := newCaptcha(length)
+	value, hash, err := c.Generate()
+	if err != nil {
+		return nil, "", "", err
+	}
+	data, err := c.Create(value)
+	if err != nil {
+		return nil, "", "", err
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, "", "", err
+	}
+	return img, value, hash, nil
+}
+
+// Create 生成验证码图片与明文，不写入存储。保留旧签名供下游直接使用。
+func Create(num int) (image.Image, string) {
+	img, value, _, err := generate(num)
+	if err != nil {
+		log.Print(err)
+		return nil, ""
+	}
+	return img, value
+}
 
 /*
 Need Redis Support
 */
 func AutoCreate() (image.Image, string) {
 	num := Calc.Rand(10000000, 99999999)
-	img, err := ManualCreate(4, Calc.Int2String(num))
+	ident := Calc.Int2String(num)
+	img, err := ManualCreate(4, ident)
 	if err != nil {
 		log.Print(err)
 	}
-	return img, Calc.Int2String(num)
+	return img, ident
 }
 
 func ManualCreate(lon int, ident string) (image.Image, error) {
-	img, str := Create(lon)
-	err := Redis.String_set(captchaKey(ident), str, 600*time.Second)
-	return img, err
+	img, _, hash, err := generate(lon)
+	if err != nil {
+		return nil, err
+	}
+	// 存 bcrypt hash 而不是明文，Redis 泄露也无法直接拿到验证码。
+	if err := Redis.String_set(captchaKey(ident), hash, captchaTTL); err != nil {
+		return img, err
+	}
+	_ = Redis.Del(captchaKey(ident) + ":fail")
+	return img, nil
 }
 
-// AutoVerify 校验通过后立即作废验证码。旧实现只读不删，
-// 同一个验证码在 600 秒 TTL 内可以被无限次重放。
+// AutoVerify 校验通过后立即作废验证码。bcrypt 校验本身是常量时间的，
+// 失败计数用于兜住 4 位数字的分布式爆破。
 func AutoVerify(ident string, cap_string string) bool {
 	key := captchaKey(ident)
-	ret, err := Redis.String_get(key)
-	if err != nil {
+	hash, err := Redis.String_get(key)
+	if err != nil || hash == "" {
 		return false
 	}
-	if subtle.ConstantTimeCompare([]byte(ret), []byte(cap_string)) != 1 {
+	if !captcha.New().Check(cap_string, hash) {
 		failKey := key + ":fail"
 		n, err := Redis.String_int64_incr(failKey, 1)
 		if err == nil {
-			_ = Redis.Expire(failKey, 10*time.Minute)
+			_ = Redis.Expire(failKey, captchaTTL)
 			if n >= MaxCaptchaAttempts {
 				_ = Redis.Del(key)
 				_ = Redis.Del(failKey)
