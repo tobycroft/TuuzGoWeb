@@ -27,6 +27,9 @@ var AllowOrigins []string
 // 留空表示完全忽略客户端提供的转发头。
 var TrustedProxies []string
 
+// WhitelistIPs 是限流白名单，命中的客户端 IP 不受 RateLimitPerMinute 限制。
+var WhitelistIPs []string
+
 const confFile = "conf.ini"
 
 func init() {
@@ -71,6 +74,7 @@ func _ready() {
 		if secure, err := cfg.GetSection("secure"); err == nil {
 			AllowOrigins = splitList(ConfEnv.Or(secure["AllowOrigins"], "SECURE_ALLOW_ORIGINS"))
 			TrustedProxies = splitList(ConfEnv.Or(secure["TrustedProxies"], "SECURE_TRUSTED_PROXIES"))
+			WhitelistIPs = splitList(ConfEnv.Or(secure["WhitelistIPs"], "SECURE_WHITELIST_IPS"))
 			if n, err := strconv.Atoi(ConfEnv.Or(secure["RateLimitPerMinute"], "SECURE_RATE_LIMIT_PER_MINUTE")); err == nil && n > 0 {
 				RateLimitPerMinute = n
 			}

@@ -42,6 +42,7 @@ var conf_mapping = []conf_item{
 	// [secure]
 	{"secure", "AllowOrigins", "SECURE_ALLOW_ORIGINS"},
 	{"secure", "TrustedProxies", "SECURE_TRUSTED_PROXIES"},
+	{"secure", "WhitelistIPs", "SECURE_WHITELIST_IPS"},
 	{"secure", "RateLimitPerMinute", "SECURE_RATE_LIMIT_PER_MINUTE"},
 	// [mongo]
 	{"mongo", "need", "MONGO_NEED"},
