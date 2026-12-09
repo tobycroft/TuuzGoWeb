@@ -60,10 +60,15 @@ func _ready() {
 		if v := ConfEnv.Or(value["Project"], "APP_PROJECT"); v != "" {
 			Project = v
 		}
-		if v := ConfEnv.Or(value["Debug"], "APP_DEBUG"); v != "" {
+		if v := ConfEnv.Or(value["Debug"], "APP_DEBUG_KEY"); v != "" {
 			Debug = v
 		}
-		TestMode = ConfEnv.Or(value["TestMode"], "APP_TEST_MODE") == "true"
+		// ThinkPHP 兼容：APP_DEBUG 是布尔调试开关，conf.ini TestMode 非空时优先
+		test_mode := ConfEnv.Or(value["TestMode"], "APP_TEST_MODE")
+		if test_mode == "" {
+			test_mode = os.Getenv("APP_DEBUG")
+		}
+		TestMode = test_mode == "true"
 		if v := ConfEnv.Or(value["AppMode"], "APP_MODE"); v != "" {
 			AppMode = v
 		}

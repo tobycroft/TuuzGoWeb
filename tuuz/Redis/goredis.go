@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,12 +46,24 @@ func _ready() {
 			continue
 		}
 
-		app_conf.Redicon_address = ConfEnv.Or(value["address"], "REDIS_ADDRESS")
+		// ThinkPHP 兼容：REDIS_HOST / REDIS_SELECT / REDIS_TIMEOUT
+		address := ConfEnv.Or(value["address"], "REDIS_ADDRESS")
+		if address == "" {
+			address = os.Getenv("REDIS_HOST")
+		}
+		app_conf.Redicon_address = address
 		app_conf.Redicon_port = ConfEnv.Or(value["port"], "REDIS_PORT")
 		app_conf.Redicon_username = ConfEnv.Or(value["username"], "REDIS_USERNAME")
 		app_conf.Redicon_password = ConfEnv.Or(value["password"], "REDIS_PASSWORD")
-		if rdb, err := Calc.Any2Int_2(ConfEnv.Or(value["db"], "REDIS_DB")); err == nil {
+		rdb_str := ConfEnv.Or(value["db"], "REDIS_DB")
+		if rdb_str == "" {
+			rdb_str = os.Getenv("REDIS_SELECT")
+		}
+		if rdb, err := Calc.Any2Int_2(rdb_str); err == nil {
 			app_conf.Recion_db = rdb
+		}
+		if t, err := strconv.Atoi(os.Getenv("REDIS_TIMEOUT")); err == nil && t > 0 {
+			app_conf.Redicon_timeout_dial = time.Duration(t) * time.Second
 		}
 		if app_conf.Redicon_address != "" && app_conf.Redicon_port != "" {
 			app_conf.Redicon_on = true
@@ -78,7 +91,7 @@ func _conn() {
 		Network:      app_conf.Redicon_proto,
 		DB:           app_conf.Recion_db,
 		MinIdleConns: app_conf.Redicon_MinIdleConn,
-		DialTimeout:  app_conf.Recion_timeout_dial,
+		DialTimeout:  app_conf.Redicon_timeout_dial,
 		WriteTimeout: app_conf.Recion_timeout_write,
 		ReadTimeout:  app_conf.Recion_timeout_read,
 		PoolTimeout:  app_conf.Recion_timeout_pool,

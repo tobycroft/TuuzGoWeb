@@ -23,12 +23,13 @@ type conf_item struct {
 
 var conf_mapping = []conf_item{
 	// [app]
+	// 注意：APP_DEBUG 按 ThinkPHP 惯例是布尔调试开关（映射 TestMode），
+	// 调试凭据改用 APP_DEBUG_KEY，避免重名冲突
 	{"app", "Project", "APP_PROJECT"},
-	{"app", "Debug", "APP_DEBUG"},
+	{"app", "Debug", "APP_DEBUG_KEY"},
 	{"app", "TestMode", "APP_TEST_MODE"},
 	{"app", "AppMode", "APP_MODE"},
 	{"app", "WebsocketKey", "APP_WEBSOCKET_KEY"},
-	{"app", "CorsAllowedOrigins", "APP_CORS_ALLOWED_ORIGINS"},
 	// [database]
 	{"database", "need", "DB_NEED"},
 	{"database", "retry", "DB_RETRY"},

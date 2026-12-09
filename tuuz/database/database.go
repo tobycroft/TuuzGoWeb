@@ -150,7 +150,12 @@ func dsn_local() string {
 	cfg.Addr = net.JoinHostPort(dbhost, dbport)
 	cfg.DBName = dbname
 	cfg.ParseTime = true
-	cfg.Params = map[string]string{"charset": "utf8mb4"}
+	// ThinkPHP 兼容：DB_CHARSET，默认 utf8mb4
+	charset := os.Getenv("DB_CHARSET")
+	if charset == "" {
+		charset = "utf8mb4"
+	}
+	cfg.Params = map[string]string{"charset": charset}
 	cfg.TLSConfig = db_conf.DbTLS
 	if loc, err := time.LoadLocation(app_conf.TimeZoneLocation); err == nil {
 		cfg.Loc = loc
