@@ -1,14 +1,12 @@
 package route
 
 import (
-	"fmt"
 	"github.com/bytedance/sonic"
-	Net "github.com/tobycroft/TuuzNet"
+	Net "main.go/tuuz/Net"
 )
 
 func MainWsRouter() {
 	for c := range Net.WsServer_ReadChannel {
-		fmt.Println(c.Conn.RemoteAddr(), string(c.Message), c.Status)
 		nd, err := sonic.Get(c.Message, "route")
 		if err != nil {
 			continue
@@ -19,11 +17,9 @@ func MainWsRouter() {
 		}
 		switch r {
 		case "login":
-			break
-
+			// 登录逻辑由业务自行实现
 		default:
-			Net.WsServer_WriteChannel <- c
-			break
+			c.Send(c.Type, c.Message)
 		}
 	}
 }

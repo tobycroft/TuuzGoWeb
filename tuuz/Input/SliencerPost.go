@@ -1,20 +1,16 @@
 package Input
 
 import (
-	"crypto/sha256"
 	"errors"
-	"html/template"
-	"io"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/bytedance/sonic"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
-	"github.com/tobycroft/Calc"
 	"main.go/config/app_conf"
 	"main.go/tuuz/Array"
+	"main.go/tuuz/Calc"
 	"main.go/tuuz/Date"
 	"main.go/tuuz/Jsong"
 	"main.go/tuuz/RET"
@@ -164,13 +160,8 @@ func SPostString(key string, c *gin.Context, xss bool) (string, bool) {
 	in, ok := c.GetPostForm(key)
 	if !ok {
 		return "", false
-	} else {
-		if xss {
-			return template.JSEscapeString(in), true
-		} else {
-			return in, true
-		}
 	}
+	return maybeXss(in, xss), true
 }
 
 func SPostPhone(key string, length int, c *gin.Context) (string, bool) {
@@ -186,7 +177,7 @@ func SPostPhone(key string, length int, c *gin.Context) (string, bool) {
 		}
 		err = Vali.Length(ret.String(), length, length)
 		if err != nil {
-			c.JSON(RET.Ret_fail(407, key+" "+err.Error(), key+" "+err.Error()))
+			c.JSON(RET.Ret_fail(407, nil, key+" length invalid"))
 			c.Abort()
 			return "", false
 		}
@@ -205,7 +196,7 @@ func SPostDateTime(key string, c *gin.Context) (time.Time, bool) {
 	} else {
 		datetime, err := Date.Date_time_parser(in, nil)
 		if err != nil {
-			c.JSON(RET.Ret_fail(407, err.Error(), key+" should only be a Date(+Time) or RFC3339"))
+			c.JSON(RET.Ret_fail(407, nil, key+" should only be a Date(+Time) or RFC3339"))
 			c.Abort()
 			return time.Time{}, false
 		}
@@ -227,17 +218,12 @@ func SPostLength(key string, min, max int, c *gin.Context, xss bool) (string, bo
 	if !ok || in == "" {
 		return "", false
 	} else {
-		err := Vali.Length(in, min, max)
-		if err != nil {
-			c.JSON(RET.Ret_fail(407, key+" "+err.Error(), key+" "+err.Error()))
+		if err := Vali.Length(in, min, max); err != nil {
+			c.JSON(RET.Ret_fail(407, nil, key+" length should be between "+Calc.Any2String(min)+" and "+Calc.Any2String(max)))
 			c.Abort()
 			return "", false
 		}
-		if xss {
-			return template.JSEscapeString(in), true
-		} else {
-			return in, true
-		}
+		return maybeXss(in, xss), true
 	}
 }
 
@@ -248,7 +234,7 @@ func SPostInt(key string, c *gin.Context) (int, bool) {
 	} else {
 		i, e := Calc.String2Int(in)
 		if e != nil {
-			c.JSON(RET.Ret_fail(407, e.Error(), key+" should be int"))
+			c.JSON(RET.Ret_fail(407, nil, key+" should be int"))
 			c.Abort()
 			return 0, false
 		}
@@ -263,7 +249,7 @@ func SPostInt64(key string, c *gin.Context) (int64, bool) {
 	} else {
 		i, e := Calc.String2Int64(in)
 		if e != nil {
-			c.JSON(RET.Ret_fail(407, e.Error(), key+" should be int64"))
+			c.JSON(RET.Ret_fail(407, nil, key+" should be int64"))
 			c.Abort()
 			return 0, false
 		}
@@ -278,7 +264,7 @@ func SPostFloat64(key string, c *gin.Context) (float64, bool) {
 	} else {
 		i, e := Calc.String2Float64(in)
 		if e != nil {
-			c.JSON(RET.Ret_fail(407, e.Error(), key+" should be float64"))
+			c.JSON(RET.Ret_fail(407, nil, key+" should be float64"))
 			c.Abort()
 			return 0, false
 		}
@@ -293,7 +279,7 @@ func SPostDecimal(key string, c *gin.Context) (decimal.Decimal, bool) {
 	} else {
 		ret, err := decimal.NewFromString(in)
 		if err != nil {
-			c.JSON(RET.Ret_fail(407, err.Error(), key+" should be a Number"))
+			c.JSON(RET.Ret_fail(407, nil, key+" should be a Number"))
 			c.Abort()
 			return decimal.Zero, false
 		}
@@ -334,7 +320,7 @@ func SPostArray[T string | int | int32 | int64 | float32 | float64 | any](key st
 	} else {
 		i, err := Jsong.JArray[T](in)
 		if err != nil {
-			c.JSON(RET.Ret_fail(407, err.Error(), key+" should be a Json-Array"))
+			c.JSON(RET.Ret_fail(407, nil, key+" should be a Json-Array"))
 			c.Abort()
 			return nil, false
 		}
@@ -379,7 +365,7 @@ func SPostAny(key string, c *gin.Context, AnyType interface{}) bool {
 	} else {
 		err := sonic.UnmarshalString(in, &AnyType)
 		if err != nil {
-			c.JSON(RET.Ret_fail(407, err.Error(), key+" should be a Json-AnyType"))
+			c.JSON(RET.Ret_fail(407, nil, key+" should be a Json-AnyType"))
 			c.Abort()
 			return false
 		}
@@ -392,8 +378,18 @@ func SPostLimitPage(c *gin.Context) (int, int, error) {
 	if !ok {
 		return 0, 0, errors.New("limit")
 	}
+	if limit < 1 || limit > app_conf.MaxPageLimit {
+		c.JSON(RET.Ret_fail(407, nil, "limit should be between 1 and "+Calc.Any2String(app_conf.MaxPageLimit)))
+		c.Abort()
+		return 0, 0, errors.New("limit")
+	}
 	page, ok := SPostInt("page", c)
 	if !ok {
+		return 0, 0, errors.New("page")
+	}
+	if page < 1 {
+		c.JSON(RET.Ret_fail(407, nil, "page should be greater than 0"))
+		c.Abort()
 		return 0, 0, errors.New("page")
 	}
 	return limit, page, nil
@@ -414,56 +410,7 @@ func SPostIn(key string, c *gin.Context, str_slices []string) (string, bool) {
 	}
 }
 
+// SUpload 与 Upload 共用同一套上传校验（大小、扩展名白名单、内容嗅探、哈希字段）。
 func SUpload(c *gin.Context) (File, bool) {
-	file, err := c.FormFile("file")
-	if err != nil {
-		return File{}, false
-	}
-	temp_file, err := file.Open()
-	defer temp_file.Close()
-	if err != nil {
-		c.JSON(RET.Ret_fail(406, "File Open Error", "POST-[file]:"+err.Error()))
-		c.Abort()
-		return File{}, false
-	}
-	file_hash := sha256.New()
-	if _, err := io.Copy(file_hash, temp_file); err != nil {
-		c.JSON(RET.Ret_fail(303, "File Hash Error", "POST-[file]:"+err.Error()))
-		c.Abort()
-		return File{}, false
-	}
-	file_md5 := file_hash.Sum(nil)
-	filename := filepath.Base(file.Filename)
-	ext := filepath.Ext(file.Filename)
-	var path string
-	if app_conf.FilePathCreateByDay {
-		path = app_conf.FileSavePath + "/" + Date.TodayCombine() + "/"
-	} else if app_conf.FilePathCreateByDate {
-		path = app_conf.FileSavePath + "/" + Date.ThisMonthCombine() + "/"
-	} else {
-		path = app_conf.FileSavePath + "/"
-	}
-	err = pathmake(path)
-	if err != nil {
-		c.JSON(RET.Ret_fail(500, "Create Path Fail", "POST-[file]:"+err.Error()))
-		c.Abort()
-		return File{}, false
-	}
-	if app_conf.FileNameSecurity {
-		filename = Calc.Md5(filename)
-	}
-	err = c.SaveUploadedFile(file, path+filename+ext)
-	if err != nil {
-		c.JSON(RET.Ret_fail(500, "File Saved Fail", "POST-[file]:"+err.Error()))
-		c.Abort()
-		return File{}, false
-	}
-	return File{
-		Path:     path + "/" + filename,
-		FileName: filename,
-		Size:     file.Size,
-		Md5:      string(file_md5),
-		Mime:     file.Header.Get("Content-Type"),
-		Ext:      ext,
-	}, true
+	return upload(c)
 }

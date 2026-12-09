@@ -1,0 +1,31 @@
+name: Notify downstream AossTGW
+
+# 上游 TuuzGoWeb 的 master 有更新时，实时触发下游 AossTGW 的同步并发版流水线。
+# AossTGW 那边仍保留定时检查作为兜底（万一某次 dispatch 失败还能补跑）。
+# 该 workflow 会被 AossTGW 同步上游时合并进去，因此用 repository 判断只在
+# 上游仓库执行，避免下游自我触发造成空转。
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Trigger AossTGW sync
+    if: github.repository == 'tobycroft/TuuzGoWeb'
+    runs-on: ubuntu-latest
+    steps:
+      # 跨仓库触发需要对目标仓库有 Actions 写权限的 PAT：默认 GITHUB_TOKEN
+      # 作用域仅限当前仓库，不能跨仓库 dispatch。
+      # 需在 TuuzGoWeb 仓库 Settings → Secrets and variables → Actions
+      # 配置名为 AOSS_TGW_DISPATCH_TOKEN 的 secret。
+      - name: Dispatch AossTGW sync-upstream workflow
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.AOSS_TGW_DISPATCH_TOKEN }}
+        run: |
+          gh workflow run sync-upstream.yml --repo tobycroft/AossTGW --ref master

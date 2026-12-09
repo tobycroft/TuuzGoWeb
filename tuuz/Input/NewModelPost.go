@@ -2,15 +2,12 @@ package Input
 
 import (
 	"errors"
-	"html/template"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tobycroft/Calc"
-	"github.com/yangyin5127/go-xss"
 	"main.go/tuuz/Array"
+	"main.go/tuuz/Calc"
 	"main.go/tuuz/Date"
 )
 
@@ -133,22 +130,7 @@ func (post *ModelPost) PostString(key string) *ModelPost {
 			post.errs = append(post.errs, errors.New("POST-["+key+"]"))
 		}
 	} else {
-		if post.xss {
-			post.data[key] = template.JSEscapeString(in)
-		} else {
-			post.data[key] = in
-		}
-		if post.xss {
-			str, err := strconv.Unquote("\"" + in + "\"")
-			if err != nil {
-				post.errMsgs = append(post.errMsgs, "POST-["+key+"]:"+err.Error())
-				post.errs = append(post.errs, errors.New("POST-["+key+"]:"+err.Error()))
-			}
-			out := xss.FilterXSS(str, xss.NewDefaultXssOption())
-			post.data[key] = out
-		} else {
-			post.data[key] = in
-		}
+		post.data[key] = maybeXss(in, post.xss)
 	}
 	return post
 }

@@ -2,7 +2,7 @@ package Array
 
 import (
 	"github.com/shopspring/decimal"
-	"github.com/tobycroft/Calc"
+	"main.go/tuuz/Calc"
 	"strings"
 )
 

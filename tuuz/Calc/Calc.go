@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"math"
 	"math/big"
-	rand2 "math/rand"
 	"strconv"
 	"strings"
 	"time"
@@ -19,17 +18,27 @@ func Seed() int64 {
 	return num.Int64() + time.Now().UnixNano()
 }
 
+// Rand 返回 [min, max) 内的随机数，用 crypto/rand 而不是 math/rand。
+// 旧实现每次调用都对全局 math/rand 重新 Seed（Go 1.20 起已废弃），
+// 拿它生成 token、验证码这类安全相关值是不合格的。
 func Rand[T int | int64](min, max T) T {
-	rand2.Seed(Seed())
 	if min == max {
 		return min
-	} else {
-		if max-min < 0 {
-			return T(rand2.Int63n(int64(min-max))) + min
-		} else {
-			return T(rand2.Int63n(int64(max-min))) + min
-		}
 	}
+	lo, hi := int64(min), int64(max)
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	span := hi - lo
+	if span <= 0 {
+		return min
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(span))
+	if err != nil {
+		// fail closed：系统熵源故障时宁可让本次请求失败，也不能退化成可预测的随机数。
+		panic(err)
+	}
+	return T(lo + n.Int64())
 }
 
 func Any2Int64(any interface{}) int64 {
@@ -68,13 +77,15 @@ func Any2Int_2(any interface{}) (int, error) {
 }
 
 func Hex2Dec(val string) int64 {
-	val = strings.TrimLeft(val, "0x")
+	val = strings.TrimPrefix(strings.TrimPrefix(val, "0x"), "0X")
 	if val == "" {
 		return 0
 	}
-	n := new(big.Int)
-	n, _ = n.SetString(val, 16)
-
+	n, ok := new(big.Int).SetString(val, 16)
+	if !ok {
+		// 旧实现忽略 ok 返回，非法输入会让 n 为 nil，随后 n.Int64() panic。
+		return 0
+	}
 	return n.Int64()
 }
 

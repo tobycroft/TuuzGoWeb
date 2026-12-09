@@ -8,11 +8,11 @@ import (
 )
 
 /*
- * 启动时的配置装载顺序：
+ * 配置装载顺序：
  *  1. 读取 .env 文件写入 environment（真实环境变量优先，不会被 .env 覆盖）
- *  2. 读取 conf.ini，非空值覆盖 environment，空值不覆盖（向后兼容旧部署方式）
+ *  2. 各配置消费方优先读取 conf.ini，conf.ini 值为空时回退到 environment（Or 助手）
  *
- * 业务代码统一从 environment 读取配置。
+ * 即：conf.ini 非空值覆盖 environment，空值不覆盖（向后兼容旧部署方式）。
  */
 
 type conf_item struct {
@@ -37,6 +37,12 @@ var conf_mapping = []conf_item{
 	{"database", "dbpass", "DB_PASS"},
 	{"database", "dbhost", "DB_HOST"},
 	{"database", "dbport", "DB_PORT"},
+	{"database", "tls", "DB_TLS"},
+	{"database", "tls_ca", "DB_TLS_CA"},
+	// [secure]
+	{"secure", "AllowOrigins", "SECURE_ALLOW_ORIGINS"},
+	{"secure", "TrustedProxies", "SECURE_TRUSTED_PROXIES"},
+	{"secure", "RateLimitPerMinute", "SECURE_RATE_LIMIT_PER_MINUTE"},
 	// [mongo]
 	{"mongo", "need", "MONGO_NEED"},
 	{"mongo", "retry", "MONGO_RETRY"},
@@ -112,4 +118,12 @@ func default_conf() string {
 		builder.WriteString(m.Key + " =\n")
 	}
 	return builder.String()
+}
+
+// Or 在 conf.ini 值为空时回退到 environment（.env 或真实环境变量）
+func Or(conf_value string, env_key string) string {
+	if conf_value != "" {
+		return conf_value
+	}
+	return os.Getenv(env_key)
 }

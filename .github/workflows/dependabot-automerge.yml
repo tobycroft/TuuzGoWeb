@@ -1,0 +1,132 @@
+name: Dependabot auto-merge and release
+
+# Uses workflow_run (not pull_request_target) on purpose. Dependabot PRs are
+# treated as fork PRs, so a pull_request_target job with a write token fails at
+# startup with "startup_failure". A workflow_run job runs in the default-branch
+# context with a write token, so it can merge and push tags. It never checks out
+# or executes PR code.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+# Serialize releases so two concurrent Dependabot PRs cannot claim the same
+# patch version number.
+concurrency:
+  group: dependabot-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve the Dependabot PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          number=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" \
+            --jq '[.[] | select(.user.login == "dependabot[bot]" and .state == "open")][0].number // empty')
+          if [ -z "$number" ]; then
+            echo "::notice::No open Dependabot PR for this CI run, skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "Resolved PR #$number"
+
+      - name: Skip major updates
+        if: steps.pr.outputs.skip != 'true'
+        id: major
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          patch=$(gh api "repos/$REPO/pulls/$PR/files" --jq '[.[] | select(.filename == "go.mod") | .patch] | join("\n")')
+          result=$(printf '%s' "$patch" | awk '
+          /^[+-][[:space:]]/ {
+            line = $0
+            sign = substr(line, 1, 1)
+            rest = substr(line, 2)
+            gsub(/^[[:space:]]+/, "", rest)
+            n = split(rest, parts, /[[:space:]]+/)
+            mod = parts[1]
+            ver = parts[2]
+            if (mod ~ /^v/) next
+            gsub(/^v/, "", ver)
+            split(ver, vparts, ".")
+            if (sign == "-") oldmajor[mod] = vparts[1]
+            else newmajor[mod] = vparts[1]
+          }
+          END {
+            bump = 0
+            for (m in newmajor) if (m in oldmajor && newmajor[m] + 0 > oldmajor[m] + 0) bump = 1
+            print (bump ? "MAJOR" : "SAFE")
+          }
+          ')
+          echo "update-type: $result"
+          if [ "$result" = "MAJOR" ]; then
+            echo "::notice::Major version bump, leaving this PR for manual review."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge
+        if: steps.pr.outputs.skip != 'true' && steps.major.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: gh pr merge "$PR" --repo "$REPO" --squash --delete-branch
+
+      - name: Checkout updated master
+        if: steps.pr.outputs.skip != 'true' && steps.major.outputs.skip != 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Compute next patch version
+        id: version
+        if: steps.pr.outputs.skip != 'true' && steps.major.outputs.skip != 'true'
+        run: |
+          latest=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          if [ -z "$latest" ]; then
+            echo "::error::No semantic version tag found"
+            exit 1
+          fi
+          major=$(echo "$latest" | cut -d. -f1)
+          minor=$(echo "$latest" | cut -d. -f2)
+          patch=$(echo "$latest" | cut -d. -f3)
+          next="${major}.${minor}.$((patch + 1))"
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+          echo "::notice::Previous release $latest, next release $next"
+
+      - name: Create release tag
+        if: steps.pr.outputs.skip != 'true' && steps.major.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch --force origin master
+          git checkout master
+          git reset --hard origin/master
+          git tag -a "$TAG" -m "Release fix $TAG"
+          git push origin "$TAG"
+          echo "::notice::Created annotated tag $TAG"

@@ -1,21 +1,20 @@
 module main.go
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/Unknwon/goconfig v1.0.0
-	github.com/afocus/captcha v0.0.0-20261010084330-e33d8d71d730
 	github.com/bytedance/sonic v1.15.5
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-redis/redis_rate/v10 v10.0.1
-	github.com/go-sql-driver/mysql v1.10.2
-	github.com/redis/go-redis/v9 v9.23.0
+	github.com/go-sql-driver/mysql v1.11.0
+	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
+	github.com/redis/go-redis/v9 v9.24.1
 	github.com/shopspring/decimal v1.6.0
-	github.com/tobycroft/AossGoSdk v1.29.0
-	github.com/tobycroft/Calc v1.3.5
-	github.com/tobycroft/TuuzNet v1.13.5
-	github.com/tobycroft/gorose-pro v1.18.1
+	github.com/tobycroft/AossGoSdk v1.32.1
+	github.com/tobycroft/TuuzCaptcha v1.1.0
+	github.com/tobycroft/gorose-pro v1.18.2
 	github.com/yangyin5127/go-xss v1.3.2
 	go.mongodb.org/mongo-driver/v2 v2.10.1
 )
@@ -33,8 +32,6 @@ require (
 	github.com/go-playground/validator/v10 v10.30.6 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
-	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
-	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
@@ -46,6 +43,7 @@ require (
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.65.0 // indirect
 	github.com/smartystreets/goconvey v1.7.2 // indirect
+	github.com/tobycroft/Calc v1.3.5 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.2 // indirect
 	github.com/xdg-go/scram v1.4.0 // indirect
@@ -54,7 +52,7 @@ require (
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/arch v0.33.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
