@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -20,7 +21,10 @@ func init() {
 }
 
 func main() {
-	gin.SetMode(gin.ReleaseMode)
+	// 宝塔面板 Go 项目部署会注入 GIN_MODE=release，未注入时默认 release
+	if os.Getenv("GIN_MODE") == "" {
+		gin.SetMode(gin.ReleaseMode)
+	}
 	go route.MainWsRouter()
 
 	mainroute := gin.Default()
@@ -32,9 +36,15 @@ func main() {
 	mainroute.SecureJsonPrefix(app_conf.SecureJsonPrefix)
 	route.OnRoute(mainroute)
 
-	addr := os.Getenv("TUUZ_LISTEN")
+	// 宝塔面板 Go 项目部署会注入 PORT=127.0.0.1:8081（带 host）或纯端口，两种格式都支持
+	addr := os.Getenv("PORT")
+	if addr == "" {
+		addr = os.Getenv("TUUZ_LISTEN")
+	}
 	if addr == "" {
 		addr = ":80"
+	} else if !strings.Contains(addr, ":") {
+		addr = ":" + addr
 	}
 	if err := mainroute.Run(addr); err != nil {
 		log.Fatalf("监听 %s 失败: %v", addr, err)
