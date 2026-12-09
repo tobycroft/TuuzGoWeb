@@ -1,6 +1,8 @@
 package ConfEnv
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"os"
 	"strings"
 
@@ -12,6 +14,7 @@ import (
  *  1. 读取 .env 文件写入 environment（真实环境变量优先，不会被 .env 覆盖）
  *  2. 各配置消费方优先读取 conf.ini，conf.ini 值为空时回退到 environment（Or 助手）
  *
+ * conf.ini 不存在或损坏时，自动生成 .env 模板并加载（平替原先自动生成 conf.ini 的行为）。
  * 即：conf.ini 非空值覆盖 environment，空值不覆盖（向后兼容旧部署方式）。
  */
 
@@ -65,9 +68,12 @@ var conf_mapping = []conf_item{
 	{"asms", "token", "ASMS_TOKEN"},
 }
 
+const env_file = ".env"
+const conf_file = "conf.ini"
+
 func init() {
-	load_dotenv(".env")
-	_override_env("conf.ini")
+	load_dotenv(env_file)
+	load_conf(conf_file)
 }
 
 func load_dotenv(path string) {
@@ -93,11 +99,15 @@ func load_dotenv(path string) {
 	}
 }
 
-func _override_env(path string) {
+func load_conf(path string) {
 	cfg, err := goconfig.LoadConfigFile(path)
 	if err != nil {
-		// conf.ini 不存在时生成空模板，保持旧有的自动生成行为
-		_ = os.WriteFile(path, []byte(default_conf()), 0644)
+		// conf.ini 不存在或损坏：自动生成 .env 模板并加载（平替原先自动生成 conf.ini 的行为）
+		if _, statErr := os.Stat(env_file); statErr != nil {
+			if genErr := generate_env(env_file); genErr == nil {
+				load_dotenv(env_file)
+			}
+		}
 		return
 	}
 	for _, m := range conf_mapping {
@@ -109,17 +119,60 @@ func _override_env(path string) {
 	}
 }
 
-func default_conf() string {
-	var builder strings.Builder
-	current_section := ""
-	for _, m := range conf_mapping {
-		if m.Section != current_section {
-			current_section = m.Section
-			builder.WriteString("\n[" + m.Section + "]\n")
-		}
-		builder.WriteString(m.Key + " =\n")
+func generate_env(path string) error {
+	debug_key, err := random_secret()
+	if err != nil {
+		return err
 	}
-	return builder.String()
+	ws_key, err := random_secret()
+	if err != nil {
+		return err
+	}
+
+	var builder strings.Builder
+	builder.WriteString("# tuuzgoweb 自动生成的环境配置（conf.ini 不存在时生成）\n")
+	builder.WriteString("# 修改后重启生效；conf.ini 中的非空值仍会覆盖本文件\n\n")
+	builder.WriteString("# [app]\n")
+	builder.WriteString("APP_DEBUG=false\n")
+	builder.WriteString("APP_PROJECT=tuuzgoweb\n")
+	builder.WriteString("APP_DEBUG_KEY=" + debug_key + "\n")
+	builder.WriteString("APP_MODE=release\n")
+	builder.WriteString("APP_WEBSOCKET_KEY=" + ws_key + "\n\n")
+	builder.WriteString("# [database]\n")
+	builder.WriteString("DB_NEED=false\n")
+	builder.WriteString("DB_RETRY=false\n")
+	builder.WriteString("DB_NAME=\nDB_USER=\nDB_PASS=\n")
+	builder.WriteString("DB_HOST=127.0.0.1\nDB_PORT=3306\nDB_CHARSET=utf8mb4\n")
+	builder.WriteString("DB_TLS=preferred\nDB_TLS_CA=\n\n")
+	builder.WriteString("# [secure]\n")
+	builder.WriteString("SECURE_ALLOW_ORIGINS=\n")
+	builder.WriteString("SECURE_TRUSTED_PROXIES=\n")
+	builder.WriteString("SECURE_WHITELIST_IPS=\n")
+	builder.WriteString("SECURE_RATE_LIMIT_PER_MINUTE=600\n\n")
+	builder.WriteString("# [mongo]\n")
+	builder.WriteString("MONGO_NEED=false\nMONGO_RETRY=false\n")
+	builder.WriteString("MONGO_AUTH=\nMONGO_DBNAME=\nMONGO_DBUSER=\nMONGO_DBPASS=\n")
+	builder.WriteString("MONGO_DBHOST=\nMONGO_DBPORT=\n\n")
+	builder.WriteString("# [redis]\n")
+	builder.WriteString("REDIS_HOST=\nREDIS_PORT=6379\nREDIS_PASSWORD=\n")
+	builder.WriteString("REDIS_SELECT=0\nREDIS_TIMEOUT=5\nREDIS_USERNAME=\n")
+	builder.WriteString("REDIS_ADDRESS=\nREDIS_DB=0\n\n")
+	builder.WriteString("# [asms]\n")
+	builder.WriteString("ASMS_NAME=\nASMS_TOKEN=\n")
+
+	if err := os.WriteFile(path, []byte(builder.String()), 0600); err != nil {
+		return err
+	}
+	// .env 中存着数据库口令和调试凭据，不应被同机其他用户读取
+	return os.Chmod(path, 0600)
+}
+
+func random_secret() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 // Or 在 conf.ini 值为空时回退到 environment（.env 或真实环境变量）

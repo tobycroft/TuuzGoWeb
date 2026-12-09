@@ -7,7 +7,6 @@ import (
 	"log"
 	"net"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/Unknwon/goconfig"
@@ -31,52 +30,25 @@ func init() {
 }
 
 func _ready() {
-	for attempt := 0; attempt < 3; attempt++ {
-		cfg, err := goconfig.LoadConfigFile(confFile)
-		if err != nil {
-			cfg, _ = goconfig.LoadFromReader(strings.NewReader(""))
-		}
-
-		value, err := cfg.GetSection("database")
-		if err != nil {
-			cfg.SetValue("database", "need", "true")
-			cfg.SetValue("database", "retry", "false")
-			cfg.SetValue("database", "dbname", "")
-			cfg.SetValue("database", "dbuser", "")
-			cfg.SetValue("database", "dbpass", "")
-			cfg.SetValue("database", "dbhost", "")
-			cfg.SetValue("database", "dbport", "")
-			cfg.SetValue("database", "tls", db_conf.DbTLS)
-			cfg.SetValue("database", "tls_ca", db_conf.DbTLSCA)
-			if err := saveConf(cfg); err != nil {
-				log.Fatalf("无法写入 %s: %v", confFile, err)
-			}
-			continue
-		}
-
-		need = ConfEnv.Or(value["need"], "DB_NEED")
-		retry = ConfEnv.Or(value["retry"], "DB_RETRY")
-		dbname = ConfEnv.Or(value["dbname"], "DB_NAME")
-		dbuser = ConfEnv.Or(value["dbuser"], "DB_USER")
-		dbpass = ConfEnv.Or(value["dbpass"], "DB_PASS")
-		dbhost = ConfEnv.Or(value["dbhost"], "DB_HOST")
-		dbport = ConfEnv.Or(value["dbport"], "DB_PORT")
-		if v := ConfEnv.Or(value["tls"], "DB_TLS"); v != "" {
-			db_conf.DbTLS = v
-		}
-		if v := ConfEnv.Or(value["tls_ca"], "DB_TLS_CA"); v != "" {
-			db_conf.DbTLSCA = v
-		}
-		return
+	// conf.ini 不存在或缺少 [database] 段时不再自动生成 conf，直接走 environment
+	var value map[string]string
+	if cfg, err := goconfig.LoadConfigFile(confFile); err == nil {
+		value, _ = cfg.GetSection("database")
 	}
-	log.Fatalf("%s 的 [database] 段无法初始化", confFile)
-}
 
-func saveConf(cfg *goconfig.ConfigFile) error {
-	if err := goconfig.SaveConfigFile(cfg, confFile); err != nil {
-		return err
+	need = ConfEnv.Or(value["need"], "DB_NEED")
+	retry = ConfEnv.Or(value["retry"], "DB_RETRY")
+	dbname = ConfEnv.Or(value["dbname"], "DB_NAME")
+	dbuser = ConfEnv.Or(value["dbuser"], "DB_USER")
+	dbpass = ConfEnv.Or(value["dbpass"], "DB_PASS")
+	dbhost = ConfEnv.Or(value["dbhost"], "DB_HOST")
+	dbport = ConfEnv.Or(value["dbport"], "DB_PORT")
+	if v := ConfEnv.Or(value["tls"], "DB_TLS"); v != "" {
+		db_conf.DbTLS = v
 	}
-	return os.Chmod(confFile, 0600)
+	if v := ConfEnv.Or(value["tls_ca"], "DB_TLS_CA"); v != "" {
+		db_conf.DbTLSCA = v
+	}
 }
 
 // registerCustomTLS 注册带 CA 校验的 TLS 配置。

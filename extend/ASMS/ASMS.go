@@ -2,8 +2,6 @@ package ASMS
 
 import (
 	"errors"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/Unknwon/goconfig"
@@ -29,27 +27,13 @@ var name string
 var token string
 
 func _ready() {
-	for attempt := 0; attempt < 3; attempt++ {
-		cfg, err := goconfig.LoadConfigFile("conf.ini")
-		if err != nil {
-			// &goconfig.ConfigFile{} 的内部 map 为 nil，SetValue 会 panic。
-			cfg, _ = goconfig.LoadFromReader(strings.NewReader(""))
-		}
-
-		value, err := cfg.GetSection("asms")
-		if err != nil {
-			cfg.SetValue("asms", "name", "")
-			cfg.SetValue("asms", "token", "")
-			if err := goconfig.SaveConfigFile(cfg, "conf.ini"); err != nil {
-				return
-			}
-			_ = os.Chmod("conf.ini", 0600)
-			continue
-		}
-		name = ConfEnv.Or(value["name"], "ASMS_NAME")
-		token = ConfEnv.Or(value["token"], "ASMS_TOKEN")
-		return
+	// conf.ini 不存在或缺少 [asms] 段时不再自动生成 conf，直接走 environment
+	var value map[string]string
+	if cfg, err := goconfig.LoadConfigFile("conf.ini"); err == nil {
+		value, _ = cfg.GetSection("asms")
 	}
+	name = ConfEnv.Or(value["name"], "ASMS_NAME")
+	token = ConfEnv.Or(value["token"], "ASMS_TOKEN")
 }
 
 func Sms_send(phone, quhao, text, ip any) error {

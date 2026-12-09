@@ -3,7 +3,6 @@ package database
 import (
 	"log"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/Unknwon/goconfig"
@@ -25,39 +24,20 @@ func NewOrm() *mongo.Database {
 }
 
 func _ready_mongo() {
-	for attempt := 0; attempt < 3; attempt++ {
-		cfg, err := goconfig.LoadConfigFile(confFile)
-		if err != nil {
-			cfg, _ = goconfig.LoadFromReader(strings.NewReader(""))
-		}
-
-		value, err := cfg.GetSection("mongo")
-		if err != nil {
-			cfg.SetValue("mongo", "need", "false")
-			cfg.SetValue("mongo", "retry", "false")
-			cfg.SetValue("mongo", "dbauth", "")
-			cfg.SetValue("mongo", "dbname", "")
-			cfg.SetValue("mongo", "dbuser", "")
-			cfg.SetValue("mongo", "dbpass", "")
-			cfg.SetValue("mongo", "dbhost", "")
-			cfg.SetValue("mongo", "dbport", "")
-			if err := saveConf(cfg); err != nil {
-				log.Fatalf("无法写入 %s: %v", confFile, err)
-			}
-			continue
-		}
-
-		mongo_need = ConfEnv.Or(value["need"], "MONGO_NEED")
-		mongo_retry = ConfEnv.Or(value["retry"], "MONGO_RETRY")
-		mongo_auth = ConfEnv.Or(value["dbauth"], "MONGO_AUTH")
-		mongo_dbname = ConfEnv.Or(value["dbname"], "MONGO_DBNAME")
-		mongo_dbuser = ConfEnv.Or(value["dbuser"], "MONGO_DBUSER")
-		mongo_dbpass = ConfEnv.Or(value["dbpass"], "MONGO_DBPASS")
-		mongo_dbhost = ConfEnv.Or(value["dbhost"], "MONGO_DBHOST")
-		mongo_dbport = ConfEnv.Or(value["dbport"], "MONGO_DBPORT")
-		return
+	// conf.ini 不存在或缺少 [mongo] 段时不再自动生成 conf，直接走 environment
+	var value map[string]string
+	if cfg, err := goconfig.LoadConfigFile(confFile); err == nil {
+		value, _ = cfg.GetSection("mongo")
 	}
-	log.Fatalf("%s 的 [mongo] 段无法初始化", confFile)
+
+	mongo_need = ConfEnv.Or(value["need"], "MONGO_NEED")
+	mongo_retry = ConfEnv.Or(value["retry"], "MONGO_RETRY")
+	mongo_auth = ConfEnv.Or(value["dbauth"], "MONGO_AUTH")
+	mongo_dbname = ConfEnv.Or(value["dbname"], "MONGO_DBNAME")
+	mongo_dbuser = ConfEnv.Or(value["dbuser"], "MONGO_DBUSER")
+	mongo_dbpass = ConfEnv.Or(value["dbpass"], "MONGO_DBPASS")
+	mongo_dbhost = ConfEnv.Or(value["dbhost"], "MONGO_DBHOST")
+	mongo_dbport = ConfEnv.Or(value["dbport"], "MONGO_DBPORT")
 }
 
 func _conn_mongo() {
