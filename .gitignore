@@ -1,4 +1,5 @@
 /conf.ini
+/.env
 /.idea/UniappProjectData.xml
 /log/
 /.idea/MarsCodeWorkspaceAppSettings.xml

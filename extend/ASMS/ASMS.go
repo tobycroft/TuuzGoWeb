@@ -2,9 +2,10 @@ package ASMS
 
 import (
 	"errors"
-	"fmt"
-	"github.com/Unknwon/goconfig"
+	"os"
+
 	"github.com/tobycroft/AossGoSdk"
+	_ "main.go/tuuz/ConfEnv"
 )
 
 /*
@@ -25,25 +26,8 @@ var name string
 var token string
 
 func _ready() {
-	cfg, err := goconfig.LoadConfigFile("conf.ini")
-	if err != nil {
-		goconfig.SaveConfigFile(&goconfig.ConfigFile{}, "conf.ini")
-		_ready()
-	} else {
-		value, err := cfg.GetSection("asms")
-		if err != nil {
-			cfg.SetValue("asms", "name", "")
-			cfg.SetValue("asms", "token", "")
-			goconfig.SaveConfigFile(cfg, "conf.ini")
-			fmt.Println("asms_ready")
-			_ready()
-		} else {
-			if value["name"] != "" && value["token"] != "" {
-				name = value["name"]
-				token = value["token"]
-			}
-		}
-	}
+	name = os.Getenv("ASMS_NAME")
+	token = os.Getenv("ASMS_TOKEN")
 }
 
 func Sms_send(phone, quhao, text, ip any) error {
@@ -54,10 +38,14 @@ func Sms_send(phone, quhao, text, ip any) error {
 }
 
 func Sms_single(phone any, quhao, text, ip any, code int64) error {
-	if len(Api_find_in1(phone)) > 0 {
+	recent, err := Api_recent_send(phone)
+	if err != nil {
+		return errors.New("短信发送状态查询失败")
+	}
+	if recent {
 		return errors.New("你已经发送验证码，请稍后再次发送")
 	}
-	err := Sms_send(phone, quhao, text, ip)
+	err = Sms_send(phone, quhao, text, ip)
 	if err != nil {
 		return err
 	} else {
@@ -69,19 +57,15 @@ func Sms_single(phone any, quhao, text, ip any, code int64) error {
 }
 
 func Sms_verify_in10(phone, code any) error {
-	data := Api_find_in10(phone, code)
-	if len(data) > 0 {
+	if Api_consume_in10(phone, code) {
 		return nil
-	} else {
-		return errors.New("验证码出错")
 	}
+	return errors.New("验证码出错")
 }
 
 func Sms_verify_in5(phone, code any) error {
-	data := Api_find_in10(phone, code)
-	if len(data) > 0 {
+	if Api_consume_in5(phone, code) {
 		return nil
-	} else {
-		return errors.New("验证码出错")
 	}
+	return errors.New("验证码出错")
 }

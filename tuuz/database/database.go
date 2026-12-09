@@ -1,16 +1,15 @@
 package database
 
 import (
-	"fmt"
-	"github.com/Unknwon/goconfig"
-	_ "github.com/go-sql-driver/mysql"
-	"github.com/tobycroft/gorose-pro"
 	"log"
-	"main.go/config/app_conf"
-	"main.go/config/db_conf"
-	"main.go/tuuz/Log"
-	"net/url"
+	"net"
+	"os"
 	"time"
+
+	mysql "github.com/go-sql-driver/mysql"
+	"github.com/tobycroft/gorose-pro"
+	"main.go/config/app_conf"
+	"main.go/tuuz/Log"
 )
 
 var Database *gorose.Engin
@@ -21,37 +20,23 @@ func init() {
 }
 
 func _ready() {
-	cfg, err := goconfig.LoadConfigFile("conf.ini")
-	if err != nil {
-		goconfig.SaveConfigFile(&goconfig.ConfigFile{}, "conf.ini")
-		_ready()
-	} else {
-		value, err := cfg.GetSection("database")
-		if err != nil {
-			cfg.SetValue("database", "need", "true")
-			cfg.SetValue("database", "retry", "false")
-			cfg.SetValue("database", "dbname", "")
-			cfg.SetValue("database", "dbuser", "")
-			cfg.SetValue("database", "dbpass", "")
-			cfg.SetValue("database", "dbhost", "")
-			cfg.SetValue("database", "dbport", "")
-			goconfig.SaveConfigFile(cfg, "conf.ini")
-			fmt.Println("database_ready")
-			_ready()
-		}
-		need = value["need"]
-		retry = value["retry"]
-
-		dbname = value["dbname"]
-		dbuser = value["dbuser"]
-		dbpass = value["dbpass"]
-		dbhost = value["dbhost"]
-		dbport = value["dbport"]
+	need = os.Getenv("DB_NEED")
+	retry = os.Getenv("DB_RETRY")
+	dbname = os.Getenv("DB_NAME")
+	dbuser = os.Getenv("DB_USER")
+	dbpass = os.Getenv("DB_PASS")
+	dbhost = os.Getenv("DB_HOST")
+	dbport = os.Getenv("DB_PORT")
+	if dbport == "" {
+		dbport = "3306"
 	}
 }
 
 func _conn() {
-	if need != "false" {
+	if need == "true" {
+		if dbhost == "" || dbport == "" || dbuser == "" || dbname == "" {
+			log.Panic("database enabled but configuration is incomplete")
+		}
 		var err error
 		Database, err = gorose.Open(DbConfig())
 		if err != nil {
@@ -78,16 +63,16 @@ func DbConfig() *gorose.Config {
 }
 
 func dsn_local() string {
-	if need == "true" || need == "" {
-		if dbhost == "" || dbport == "" {
-			return db_conf.Dsn()
-		}
-	}
-	conntype := "tcp"
-	charset := "utf8mb4"
-	//使用时区时间并处理成(time.Time)，如非必要，建议不要关闭
-	parseTime := "true"
-	return dbuser + ":" + dbpass + "@" + conntype + "(" + dbhost + ":" + dbport + ")/" + dbname + "?charset=" + charset + "&parseTime=" + parseTime + "&loc=" + url.QueryEscape(app_conf.TimeZoneLocation)
+	cfg := mysql.NewConfig()
+	cfg.User = dbuser
+	cfg.Passwd = dbpass
+	cfg.Net = "tcp"
+	cfg.Addr = net.JoinHostPort(dbhost, dbport)
+	cfg.DBName = dbname
+	cfg.ParseTime = true
+	cfg.Loc = app_conf.TimeZone
+	cfg.Params = map[string]string{"charset": "utf8mb4"}
+	return cfg.FormatDSN()
 }
 
 var need string

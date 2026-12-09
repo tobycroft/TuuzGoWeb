@@ -2,13 +2,13 @@ package Redis
 
 import (
 	"context"
-	"fmt"
-	"github.com/Unknwon/goconfig"
+	"log"
+	"os"
+	"time"
+
 	"github.com/redis/go-redis/v9"
 	"github.com/tobycroft/Calc"
-	"log"
 	"main.go/config/app_conf"
-	"time"
 )
 
 var goredis *redis.Client
@@ -21,33 +21,15 @@ func init() {
 }
 
 func _ready() {
-	cfg, err := goconfig.LoadConfigFile("conf.ini")
-	if err != nil {
-		goconfig.SaveConfigFile(&goconfig.ConfigFile{}, "conf.ini")
-		_ready()
-	} else {
-		value, err := cfg.GetSection("redis")
-		if err != nil {
-			cfg.SetValue("redis", "address", "")
-			cfg.SetValue("redis", "port", app_conf.Redicon_port)
-			cfg.SetValue("redis", "username", app_conf.Redicon_username)
-			cfg.SetValue("redis", "password", app_conf.Redicon_password)
-			cfg.SetValue("redis", "db", "0")
-			fmt.Println(goconfig.SaveConfigFile(cfg, "conf.ini"))
-			fmt.Println("redis_ready")
-			_ready()
-		} else {
-			app_conf.Redicon_address = value["address"]
-			app_conf.Redicon_port = value["port"]
-			app_conf.Redicon_username = value["username"]
-			app_conf.Redicon_password = value["password"]
-			if rdb, err := Calc.Any2Int_2(value["db"]); err == nil {
-				app_conf.Recion_db = rdb
-			}
-			if app_conf.Redicon_address != "" && app_conf.Redicon_port != "" {
-				app_conf.Redicon_on = true
-			}
-		}
+	app_conf.Redicon_address = os.Getenv("REDIS_ADDRESS")
+	app_conf.Redicon_port = os.Getenv("REDIS_PORT")
+	app_conf.Redicon_username = os.Getenv("REDIS_USERNAME")
+	app_conf.Redicon_password = os.Getenv("REDIS_PASSWORD")
+	if rdb, err := Calc.Any2Int_2(os.Getenv("REDIS_DB")); err == nil {
+		app_conf.Recion_db = rdb
+	}
+	if app_conf.Redicon_address != "" && app_conf.Redicon_port != "" {
+		app_conf.Redicon_on = true
 	}
 }
 

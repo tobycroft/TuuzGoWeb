@@ -1,42 +1,41 @@
 package app_conf
 
 import (
-	"fmt"
-	"github.com/Unknwon/goconfig"
+	"os"
+	"strings"
+
+	_ "main.go/tuuz/ConfEnv"
 )
 
 var Project = "tuuzgoweb"
 var Debug = "tgw"
-var TestMode = true
+var TestMode = false
 var AppMode = "debug"
 var WebsocketKey = ""
+var CorsAllowedOrigins []string
 
 func init() {
 	_ready()
 }
 
 func _ready() {
-	cfg, err := goconfig.LoadConfigFile("conf.ini")
-	if err != nil {
-		goconfig.SaveConfigFile(&goconfig.ConfigFile{}, "conf.ini")
-		_ready()
-	} else {
-		value, err := cfg.GetSection("app")
-		if err != nil {
-			cfg.SetValue("app", "Project", Project)
-			cfg.SetValue("app", "Debug", Debug)
-			cfg.SetValue("app", "TestMode", "false")
-			cfg.SetValue("app", "AppMode", AppMode)
-			cfg.SetValue("app", "WebsocketKey", WebsocketKey)
-			goconfig.SaveConfigFile(cfg, "conf.ini")
-			fmt.Println("app_ready")
-			_ready()
+	if value := os.Getenv("APP_PROJECT"); value != "" {
+		Project = value
+	}
+	if value := os.Getenv("APP_DEBUG"); value != "" {
+		Debug = value
+	}
+	TestMode = os.Getenv("APP_TEST_MODE") == "true"
+	if value := os.Getenv("APP_MODE"); value != "" {
+		AppMode = value
+	}
+	if value := os.Getenv("APP_WEBSOCKET_KEY"); value != "" {
+		WebsocketKey = value
+	}
+	CorsAllowedOrigins = nil
+	for _, origin := range strings.Split(os.Getenv("APP_CORS_ALLOWED_ORIGINS"), ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			CorsAllowedOrigins = append(CorsAllowedOrigins, origin)
 		}
-		Project = value["Project"]
-		Debug = value["Debug"]
-
-		TestMode = value["TestMode"] == "true"
-		AppMode = value["AppMode"]
-		WebsocketKey = value["WebsocketKey"]
 	}
 }
