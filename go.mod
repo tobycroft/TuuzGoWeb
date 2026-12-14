@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/Unknwon/goconfig v1.0.0
-	github.com/bytedance/sonic v1.15.5
+	github.com/bytedance/sonic v1.16.0
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-redis/redis_rate/v10 v10.0.1
@@ -12,11 +12,11 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/shopspring/decimal v1.6.0
-	github.com/tobycroft/AossGoSdk v1.32.1
-	github.com/tobycroft/TuuzCaptcha v1.1.0
-	github.com/tobycroft/gorose-pro v1.18.2
+	github.com/tobycroft/AossGoSdk v1.33.0
+	github.com/tobycroft/TuuzCaptcha v1.10.0
+	github.com/tobycroft/gorose-pro v1.18.3
 	github.com/yangyin5127/go-xss v1.3.2
-	go.mongodb.org/mongo-driver/v2 v2.10.1
+	go.mongodb.org/mongo-driver/v2 v2.11.0
 )
 
 require (
