@@ -21,6 +21,21 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Go version compliance
+        run: |
+          # 从 go 官方 API 取最新 stable 版本，对比 go.mod 的 go 指令。
+          # 落后则失败，防止 go 工具链悄悄停在带已知漏洞的旧版本（如 go1.27.4 的 GO-2026-7037/7038）。
+          set -euo pipefail
+          LATEST=$(curl -fsSL "https://go.dev/dl/?mode=json" | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['version'].replace('go',''))")
+          CURRENT=$(grep -E '^go ' go.mod | awk '{print $2}')
+          echo "go.mod 当前 go 指令: $CURRENT"
+          echo "go.dev 最新 stable:    $LATEST"
+          if [ "$CURRENT" != "$LATEST" ]; then
+            echo "::error::go.mod 的 go $CURRENT 落后于最新 stable $LATEST，请升级 go.mod（go get go@$LATEST）"
+            exit 1
+          fi
+          echo "go 版本已是最新 stable"
+
       - name: Build
         run: go build ./...
 
