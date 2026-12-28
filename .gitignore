@@ -3,3 +3,5 @@ conf.ini
 log/
 /.idea/
 /.workbuddy/
+
+.DS_Store

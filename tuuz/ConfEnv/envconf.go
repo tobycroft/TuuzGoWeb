@@ -63,9 +63,6 @@ var conf_mapping = []conf_item{
 	{"redis", "username", "REDIS_USERNAME"},
 	{"redis", "password", "REDIS_PASSWORD"},
 	{"redis", "db", "REDIS_DB"},
-	// [asms]
-	{"asms", "name", "ASMS_NAME"},
-	{"asms", "token", "ASMS_TOKEN"},
 }
 
 const env_file = ".env"
@@ -157,8 +154,6 @@ func generate_env(path string) error {
 	builder.WriteString("REDIS_HOST=\nREDIS_PORT=6379\nREDIS_PASSWORD=\n")
 	builder.WriteString("REDIS_SELECT=0\nREDIS_TIMEOUT=5\nREDIS_USERNAME=\n")
 	builder.WriteString("REDIS_ADDRESS=\nREDIS_DB=0\n\n")
-	builder.WriteString("# [asms]\n")
-	builder.WriteString("ASMS_NAME=\nASMS_TOKEN=\n")
 
 	if err := os.WriteFile(path, []byte(builder.String()), 0600); err != nil {
 		return err
