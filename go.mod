@@ -1,6 +1,6 @@
 module main.go
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/Unknwon/goconfig v1.0.0
